@@ -6,11 +6,15 @@ import {
   useRouter,
 } from "@tanstack/react-router"
 import { BoneSuspense } from "boneyard-js/react"
-import { z } from "zod"
+import * as z from "zod/mini"
+import english from "zod/v4/locales/en.js"
 
 import { AuthLanding } from "@/features/auth/auth-landing"
 import { getLibrarySnapshot } from "@/features/library/library.functions"
 import "@/bones/registry"
+
+// Keep the full Zod entry's default error messages when loading the smaller validator.
+if (!z.config().localeError) z.config(english())
 
 const LibraryPage = lazyRouteComponent(
   () => import("@/features/library/library-page"),
@@ -23,9 +27,9 @@ export const Route = createFileRoute("/")({
   loader: () => ({ libraryState: getLibrarySnapshot() }),
   staleTime: 30_000,
   validateSearch: z.object({
-    __bones: z.literal("library").optional(),
-    connection: z.enum(["connected", "failed"]).optional(),
-    folder: z.string().optional(),
+    __bones: z.optional(z.literal("library")),
+    connection: z.optional(z.enum(["connected", "failed"])),
+    folder: z.optional(z.string()),
   }),
 })
 
