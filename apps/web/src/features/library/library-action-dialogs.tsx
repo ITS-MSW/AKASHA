@@ -81,13 +81,13 @@ export function MoveLibraryDialog(props: MoveDialogProps) {
           </Select.Trigger>
           <Select.Popover>
             <ListBox>
-              {destinations.map((folder) => (
+              {destinations.map((destination) => (
                 <ListBox.Item
-                  id={folder.id}
-                  key={folder.id}
-                  textValue={folder.name}
+                  id={destination.id}
+                  key={destination.id}
+                  textValue={destination.name}
                 >
-                  {folder.name}
+                  {destination.name}
                   <ListBox.ItemIndicator />
                 </ListBox.Item>
               ))}

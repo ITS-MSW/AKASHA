@@ -1,4 +1,5 @@
-import { useState, type FormEventHandler, type ReactNode } from "react"
+import { useState } from "react"
+import type { FormEventHandler, ReactNode } from "react"
 import { Button, Modal, Typography } from "@heroui/react"
 
 type DialogProps = {

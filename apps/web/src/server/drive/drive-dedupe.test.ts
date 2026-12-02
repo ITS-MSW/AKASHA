@@ -15,8 +15,8 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
 }))
 
-vi.mock("undici", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("undici")>()),
+vi.mock(import("undici"), async (importOriginal) => ({
+  ...(await importOriginal()),
   fetch: mocks.fetch,
 }))
 
