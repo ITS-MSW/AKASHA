@@ -1,7 +1,10 @@
 import { captureRequestSchema } from "@akasha/contracts"
 import { createFileRoute } from "@tanstack/react-router"
 
-import { parseJsonBody, readRequestBody } from "@/server/http/request-body.server"
+import {
+  parseJsonBody,
+  readRequestBody,
+} from "@/server/http/request-body.server"
 import {
   authenticateExtensionRequest,
   extensionPreflight,
@@ -23,7 +26,9 @@ export const Route = createFileRoute("/api/extension/captures")({
         const { credentials, headers } = auth
         const authenticationMs = performance.now() - authenticationStartedAt
 
-        if (request.headers.get("Content-Type")?.startsWith("multipart/form-data")) {
+        if (
+          request.headers.get("Content-Type")?.startsWith("multipart/form-data")
+        ) {
           return Response.json(
             { error: "Send a downloadable media URL." },
             { headers, status: 422 }
@@ -37,7 +42,9 @@ export const Route = createFileRoute("/api/extension/captures")({
             { headers, status: 413 }
           )
         }
-        const captureResult = captureRequestSchema.safeParse(parseJsonBody(bytes))
+        const captureResult = captureRequestSchema.safeParse(
+          parseJsonBody(bytes)
+        )
         if (!captureResult.success) {
           return Response.json(
             { error: "Akasha received an invalid capture." },
@@ -109,7 +116,8 @@ function getCaptureErrorStatus(error: unknown) {
   if (
     error instanceof CaptureSourceError ||
     error instanceof LibraryUploadDestinationError
-  ) return 422
+  )
+    return 422
 
   if (typeof error === "object" && error && "code" in error) {
     const code = Number(error.code)

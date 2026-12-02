@@ -51,7 +51,10 @@ export async function authenticateExtensionRequest(request: Request) {
     const credential = requireExtensionGoogleCredentials(request)
     const activeToken = await getGoogleAccessToken(credential)
     if (activeToken) {
-      const credentials = { ...activeToken, refreshToken: credential.refreshToken }
+      const credentials = {
+        ...activeToken,
+        refreshToken: credential.refreshToken,
+      }
       headers.set("X-Akasha-Credential", issueExtensionCredential(credentials))
       return { credentials, headers }
     }

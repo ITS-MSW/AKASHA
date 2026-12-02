@@ -64,7 +64,10 @@ export function buildDriveLibrarySnapshot(
   }> = [{ driveFolderId: rootFolderId, parentId: null }]
   const visitedFolderIds = new Set<string>([rootFolderId])
 
-  const thumbnailContext = { createThumbnailUrl: createDefaultThumbnailUrl, filesById }
+  const thumbnailContext = {
+    createThumbnailUrl: createDefaultThumbnailUrl,
+    filesById,
+  }
   for (const current of pendingFolders) {
     for (const file of filesByParent.get(current.driveFolderId) ?? []) {
       if (file.mimeType === FOLDER_MIME_TYPE) {
@@ -82,7 +85,11 @@ export function buildDriveLibrarySnapshot(
         continue
       }
 
-      const item = mapDriveFileToLibraryItem(file, current.driveFolderId, thumbnailContext)
+      const item = mapDriveFileToLibraryItem(
+        file,
+        current.driveFolderId,
+        thumbnailContext
+      )
       if (item) items.push(item)
     }
   }

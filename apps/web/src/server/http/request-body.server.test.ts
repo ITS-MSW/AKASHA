@@ -3,7 +3,10 @@ import { parseJsonBody, readRequestBody } from "./request-body.server"
 
 describe("bounded request bodies", () => {
   it("checks actual bytes even when the length header is missing or too small", async () => {
-    for (const headers of [new Headers(), new Headers({ "Content-Length": "1" })]) {
+    for (const headers of [
+      new Headers(),
+      new Headers({ "Content-Length": "1" }),
+    ]) {
       const request = new Request("https://example.test", {
         body: "double",
         headers,
