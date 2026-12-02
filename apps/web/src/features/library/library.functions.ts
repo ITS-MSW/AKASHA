@@ -4,6 +4,7 @@ import { z } from "zod"
 
 import {
   getSessionGoogleCredentials,
+  mayHaveStillroomSession,
   useStillroomSession,
 } from "@/server/auth/session.server"
 import { isGoogleRefreshTokenRejected } from "@/server/auth/google-oauth.server"
@@ -47,7 +48,7 @@ export const getLibrarySnapshot = createServerFn({ method: "GET" }).handler(
   async () => {
     setPrivateNoStoreHeaders()
 
-    if (!process.env.SESSION_SECRET) {
+    if (!process.env.SESSION_SECRET || !mayHaveStillroomSession()) {
       return { status: "disconnected" as const }
     }
 
