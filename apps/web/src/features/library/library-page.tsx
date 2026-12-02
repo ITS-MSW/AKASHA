@@ -8,16 +8,8 @@ import type { LibraryFolder } from "@akasha/contracts"
 import type { DriveLibrarySnapshot } from "@/server/drive/library.server"
 import { useTheme } from "@/features/theme/use-theme"
 import { FolderGallery } from "./folder-tree"
-import {
-  MoveFolderDialog,
-  RemoveFolderDialog,
-  RenameFolderDialog,
-} from "./folder-action-dialogs"
-import {
-  MoveItemsDialog,
-  NewFolderDialog,
-  RemoveItemsDialog,
-} from "./library-action-dialogs"
+import { FolderNameDialog } from "./folder-action-dialogs"
+import { MoveLibraryDialog, RemoveLibraryDialog } from "./library-action-dialogs"
 import { LibraryBulkActions } from "./library-bulk-actions"
 import { LibraryCommandPalette } from "./library-command-palette"
 import { LibraryEmptyState } from "./library-empty-state"
@@ -502,37 +494,35 @@ export function LibraryPage({
         onMove={() => setMoveItemIds(Array.from(selectedItemIds))}
         selectedCount={selectedItemIds.size}
       />
-      <NewFolderDialog
-        onCreate={createFolder}
+      <FolderNameDialog
+        onSave={createFolder}
         onOpenChange={setCreateFolderOpen}
         open={createFolderOpen}
         parentName={selectedFolderName}
       />
-      <MoveItemsDialog
-        folders={moveDestinations}
+      <MoveLibraryDialog
+        destinations={moveDestinations}
         itemCount={moveItemIds.length}
         onMove={moveItems}
         onOpenChange={(open) => {
           if (!open) setMoveItemIds([])
         }}
-        open={moveItemIds.length > 0}
       />
-      <RemoveItemsDialog
+      <RemoveLibraryDialog
         itemCount={removeItemIds.length}
         onOpenChange={(open) => {
           if (!open) setRemoveItemIds([])
         }}
         onRemove={removeItems}
-        open={removeItemIds.length > 0}
       />
-      <RenameFolderDialog
+      <FolderNameDialog
         folder={folderToRename}
         onOpenChange={(open) => {
           if (!open) setFolderToRename(null)
         }}
-        onRename={renameFolder}
+        onSave={renameFolder}
       />
-      <MoveFolderDialog
+      <MoveLibraryDialog
         destinations={folderMoveDestinations}
         folder={folderToMove}
         onMove={moveFolder}
@@ -540,7 +530,7 @@ export function LibraryPage({
           if (!open) setFolderToMove(null)
         }}
       />
-      <RemoveFolderDialog
+      <RemoveLibraryDialog
         assetCount={folderRemovalSummary.assetCount}
         folder={folderToRemove}
         nestedFolderCount={folderRemovalSummary.nestedFolderCount}

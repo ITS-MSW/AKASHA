@@ -3,7 +3,7 @@ import { FolderSimplePlusIcon, UploadSimpleIcon } from "@phosphor-icons/react"
 import { Button } from "@heroui/react"
 import { EmptyState } from "@heroui-pro/react"
 
-import { NewFolderDialog } from "./library-action-dialogs"
+import { FolderNameDialog } from "./folder-action-dialogs"
 
 type LibraryEmptyStateProps = {
   onCreateFolder: (name: string) => Promise<void>
@@ -31,8 +31,8 @@ export function LibraryEmptyState({
               <UploadSimpleIcon aria-hidden="true" />
               Upload media
             </Button>
-            <NewFolderDialog
-              onCreate={onCreateFolder}
+            <FolderNameDialog
+              onSave={onCreateFolder}
               onOpenChange={setIsOpen}
               open={isOpen}
               parentName="Akasha"
