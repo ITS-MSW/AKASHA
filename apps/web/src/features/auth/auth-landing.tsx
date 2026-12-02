@@ -64,13 +64,20 @@ export function AuthLanding({ connectionFailed = false }: AuthLandingProps) {
       >
         <section aria-label="Product preview" className="w-full">
           <div className="relative w-full overflow-hidden rounded-2xl border border-border bg-[color-mix(in_oklch,var(--accent)_6%,var(--surface))] dark:border-[color-mix(in_oklch,var(--border)_60%,transparent)] dark:bg-[color-mix(in_oklch,var(--accent)_12%,var(--background))]">
-            <img
-              alt="Engraved illustration of the grand reading room"
-              className="pointer-events-none block aspect-16/7 max-h-[465px] w-full object-cover object-center select-none"
-              decoding="async"
-              fetchPriority="high"
-              src="/landing/grand-reading-room.webp"
-            />
+            <picture>
+              <source
+                sizes="(min-width: 86rem) 80rem, (min-width: 48rem) calc(100vw - 6rem), (min-width: 40rem) calc(100vw - 4rem), calc(100vw - 2rem)"
+                srcSet="/landing/grand-reading-room-480.avif 480w, /landing/grand-reading-room-768.avif 768w, /landing/grand-reading-room-1280.avif 1280w, /landing/grand-reading-room-1562.avif 1562w"
+                type="image/avif"
+              />
+              <img
+                alt="Engraved illustration of the grand reading room"
+                className="pointer-events-none block aspect-16/7 max-h-[465px] w-full object-cover object-center select-none"
+                decoding="async"
+                fetchPriority="high"
+                src="/landing/grand-reading-room.webp"
+              />
+            </picture>
           </div>
         </section>
 
