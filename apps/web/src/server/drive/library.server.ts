@@ -45,11 +45,10 @@ export function buildDriveLibrarySnapshot(
   user?: DriveLibraryUser
 ): DriveLibrarySnapshot {
   const filesByParent = new Map<string, drive_v3.Schema$File[]>()
-  const filesById = new Map(
-    files.flatMap((file) => (file.id ? [[file.id, file] as const] : []))
-  )
+  const filesById = new Map<string, drive_v3.Schema$File>()
 
   for (const file of files) {
+    if (file.id) filesById.set(file.id, file)
     for (const parentId of file.parents ?? []) {
       const siblings = filesByParent.get(parentId) ?? []
       siblings.push(file)
@@ -65,10 +64,8 @@ export function buildDriveLibrarySnapshot(
   }> = [{ driveFolderId: rootFolderId, parentId: null }]
   const visitedFolderIds = new Set<string>([rootFolderId])
 
-  while (pendingFolders.length > 0) {
-    const current = pendingFolders.shift()
-    if (!current) break
-
+  const thumbnailContext = { createThumbnailUrl: createDefaultThumbnailUrl, filesById }
+  for (const current of pendingFolders) {
     for (const file of filesByParent.get(current.driveFolderId) ?? []) {
       if (file.mimeType === FOLDER_MIME_TYPE) {
         if (!file.id || !file.name || visitedFolderIds.has(file.id)) continue
@@ -85,10 +82,7 @@ export function buildDriveLibrarySnapshot(
         continue
       }
 
-      const item = mapDriveFileToLibraryItem(file, current.driveFolderId, {
-        createThumbnailUrl: createDefaultThumbnailUrl,
-        filesById,
-      })
+      const item = mapDriveFileToLibraryItem(file, current.driveFolderId, thumbnailContext)
       if (item) items.push(item)
     }
   }
