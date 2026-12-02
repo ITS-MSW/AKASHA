@@ -15,6 +15,8 @@ import type {
 } from "@akasha/contracts"
 import { drive as googleDrive } from "googleapis/build/src/apis/drive/index.js"
 import type { drive_v3 } from "googleapis"
+import { Client, fetch as fetchRemote } from "undici"
+import type { RequestInit as RemoteRequestInit } from "undici"
 
 import type { GoogleTokenCredentials } from "../auth/google-oauth.server"
 import { createGoogleOAuthClient } from "../auth/google-oauth.server"
@@ -1004,13 +1006,13 @@ async function runWithConcurrency<T>(
 
 export async function fetchSafeRemoteSource(
   value: string,
-  init: RequestInit = {},
+  init: RemoteRequestInit = {},
   dependencies: {
-    fetcher?: typeof fetch
+    fetcher?: (url: URL, init: RemoteRequestInit) => Promise<Response>
     resolveAddresses?: (hostname: string) => Promise<string[]>
   } = {}
 ) {
-  const fetcher = dependencies.fetcher ?? fetch
+  const fetcher = dependencies.fetcher ?? fetchRemote
   const resolveAddresses =
     dependencies.resolveAddresses ??
     (async (hostname: string) =>
@@ -1020,19 +1022,45 @@ export async function fetchSafeRemoteSource(
   let currentUrl = new URL(value)
 
   for (let redirectCount = 0; redirectCount <= 5; redirectCount += 1) {
+    init.signal?.throwIfAborted()
     assertSafeRemoteSourceUrl(currentUrl.toString())
     const hostname = normalizeHostname(currentUrl.hostname)
     const addresses = isIP(hostname)
       ? [hostname]
-      : await resolveAddresses(hostname)
+      : await resolveSourceAddresses(hostname, resolveAddresses, init.signal)
 
-    if (addresses.length === 0 || addresses.some(isPrivateIpAddress)) {
+    if (
+      !addresses.length ||
+      addresses.some((address) => !isIP(address) || isPrivateIpAddress(address))
+    ) {
       throw new CaptureSourceError(
         "Akasha cannot download media from private addresses."
       )
     }
 
-    const response = await fetcher(currentUrl, { ...init, redirect: "manual" })
+    // Keep the URL's authority for HTTP Host and TLS certificate verification.
+    // Every connection attempt for this hop can use only this DNS snapshot.
+    const records = addresses.map((address) => ({
+      address,
+      family: isIP(address),
+    }))
+    const client = new Client(currentUrl.origin, {
+      autoSelectFamily: true,
+      connect: {
+        lookup(_host, options, callback) {
+          if (options.all) callback(null, records)
+          else callback(null, records[0].address, records[0].family)
+        },
+      },
+    })
+    const response = await fetcher(currentUrl, {
+      ...init,
+      dispatcher: client,
+      redirect: "manual",
+    }).finally(() => {
+      // Graceful close waits for the streamed body to finish or be cancelled.
+      void client.close()
+    })
     if (![301, 302, 303, 307, 308].includes(response.status)) return response
 
     const location = response.headers.get("Location")
@@ -1046,6 +1074,24 @@ export async function fetchSafeRemoteSource(
   }
 
   throw new CaptureSourceError("The media source redirected too many times.")
+}
+
+async function resolveSourceAddresses(
+  hostname: string,
+  resolveAddresses: (hostname: string) => Promise<string[]>,
+  signal?: AbortSignal | null
+) {
+  if (!signal) return resolveAddresses(hostname)
+  let onAbort: () => void
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(signal.reason)
+    signal.addEventListener("abort", onAbort, { once: true })
+  })
+  try {
+    return await Promise.race([resolveAddresses(hostname), aborted])
+  } finally {
+    signal.removeEventListener("abort", onAbort!)
+  }
 }
 
 function assertSafeRemoteSourceUrl(value: string) {
