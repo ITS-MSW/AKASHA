@@ -1,6 +1,7 @@
 import { captureRequestSchema } from "@akasha/contracts"
 import { createFileRoute } from "@tanstack/react-router"
 
+import { parseJsonBody, readRequestBody } from "@/server/http/request-body.server"
 import {
   authenticateExtensionRequest,
   extensionPreflight,
@@ -29,9 +30,14 @@ export const Route = createFileRoute("/api/extension/captures")({
           )
         }
 
-        const captureResult = captureRequestSchema.safeParse(
-          await request.json().catch(() => null)
-        )
+        const bytes = await readRequestBody(request, 128 * 1024)
+        if (!bytes) {
+          return Response.json(
+            { error: "Capture metadata is too large." },
+            { headers, status: 413 }
+          )
+        }
+        const captureResult = captureRequestSchema.safeParse(parseJsonBody(bytes))
         if (!captureResult.success) {
           return Response.json(
             { error: "Akasha received an invalid capture." },

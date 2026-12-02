@@ -1,3 +1,4 @@
+import { parseJsonBody, readRequestBody } from "@/server/http/request-body.server"
 import { createFileRoute } from "@tanstack/react-router"
 import { videoUploadChunkBytes } from "@akasha/contracts"
 import {
@@ -44,29 +45,13 @@ async function handle(request: Request) {
   try {
     const token = request.headers.get("X-Akasha-Upload")
     const limit = request.method === "PUT" ? videoUploadChunkBytes : 4096
-    const reader = request.body?.getReader()
-    const chunks: Uint8Array[] = []
-    let size = 0
-    if (reader) {
-      try {
-        for (;;) {
-          const { value, done } = await reader.read()
-          if (done) break
-          size += value.length
-          if (size > limit) {
-            await reader.cancel()
-            return Response.json(
-              { error: "Upload chunk is too large." },
-              { status: 413, headers }
-            )
-          }
-          chunks.push(value)
-        }
-      } finally {
-        reader.releaseLock()
-      }
+    const bytes = await readRequestBody(request, limit)
+    if (!bytes) {
+      return Response.json(
+        { error: "Upload chunk is too large." },
+        { status: 413, headers }
+      )
     }
-    const bytes = Buffer.concat(chunks)
     if (request.method === "PUT" && !token)
       return Response.json(
         { error: "Upload session is missing." },
@@ -74,7 +59,7 @@ async function handle(request: Request) {
       )
     const input = token
       ? null
-      : videoUploadInput.safeParse(JSON.parse(bytes.toString()))
+      : videoUploadInput.safeParse(parseJsonBody(bytes))
     if (!token && !input?.success)
       return Response.json(
         { error: "Choose an MP4 or WebM video up to 50 MiB." },

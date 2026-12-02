@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { z } from "zod"
 
+import { parseJsonBody, readRequestBody } from "@/server/http/request-body.server"
 import {
   authenticateExtensionRequest,
   extensionPreflight,
@@ -19,9 +20,14 @@ export const Route = createFileRoute("/api/extension/dedupe")({
         const auth = await authenticateExtensionRequest(request)
         if (auth instanceof Response) return auth
         const { credentials, headers } = auth
-        const input = backfillRequestSchema.safeParse(
-          await request.json().catch(() => null)
-        )
+        const bytes = await readRequestBody(request, 16 * 1024)
+        if (!bytes) {
+          return Response.json(
+            { error: "Library scan request is too large." },
+            { headers, status: 413 }
+          )
+        }
+        const input = backfillRequestSchema.safeParse(parseJsonBody(bytes))
 
         if (!input.success) {
           return Response.json(

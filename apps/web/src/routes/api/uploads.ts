@@ -1,3 +1,4 @@
+import { readRequestBody } from "@/server/http/request-body.server"
 import {
   libraryUploadMimeTypeSchema,
   maximumLibraryUploadBytes,
@@ -38,17 +39,6 @@ export const Route = createFileRoute("/api/uploads")({
           )
         }
 
-        const contentLength = Number(request.headers.get("Content-Length"))
-        if (
-          Number.isFinite(contentLength) &&
-          contentLength >
-            maximumLibraryUploadBytes + maximumMultipartOverheadBytes
-        ) {
-          return Response.json(
-            { error: "This image is too large to save." },
-            { headers, status: 413 }
-          )
-        }
         if (
           !request.headers
             .get("Content-Type")
@@ -76,7 +66,19 @@ export const Route = createFileRoute("/api/uploads")({
           )
         }
 
-        const form = await request.formData().catch(() => null)
+        const bytes = await readRequestBody(
+          request,
+          maximumLibraryUploadBytes + maximumMultipartOverheadBytes
+        )
+        if (!bytes) {
+          return Response.json(
+            { error: "This image is too large to save." },
+            { headers, status: 413 }
+          )
+        }
+        const form = await new Response(bytes, { headers: request.headers })
+          .formData()
+          .catch(() => null)
         const file = form?.get("file")
         const folderId = form?.get("folderId")
 
