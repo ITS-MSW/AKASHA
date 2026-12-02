@@ -17,21 +17,6 @@ type LibraryKeyboardShortcutOptions = {
   onViewToggle: () => void
 }
 
-type ShortcutHandler = (
-  event: KeyboardEvent,
-  options: LibraryKeyboardShortcutOptions
-) => void
-
-const shortcutHandlers: Partial<Record<string, ShortcutHandler>> = {
-  arrowdown: goToParent,
-  d: toggleTheme,
-  escape: exitSelection,
-  f: cycleMediaFilter,
-  m: toggleSelectionMode,
-  s: toggleView,
-  u: openUpload,
-}
-
 export function useLibraryKeyboardShortcuts(
   options: LibraryKeyboardShortcutOptions
 ) {
@@ -55,77 +40,43 @@ function handleKeyDown(
   }
 
   if (shouldIgnoreLibraryShortcut(event)) return
-  runShortcutHandler(event, options)
+  const action = getShortcutAction(event, options)
+  if (action) {
+    event.preventDefault()
+    action()
+  }
 }
 
-function runShortcutHandler(
+function getShortcutAction(
   event: KeyboardEvent,
   options: LibraryKeyboardShortcutOptions
 ) {
-  const handler = shortcutHandlers[event.key.toLowerCase()]
-  if (handler) handler(event, options)
-}
-
-function exitSelection(
-  event: KeyboardEvent,
-  options: LibraryKeyboardShortcutOptions
-) {
-  if (!options.isSelectionMode || isDialogOpen()) return
-  event.preventDefault()
-  options.onExitSelection()
-}
-
-function goToParent(
-  event: KeyboardEvent,
-  options: LibraryKeyboardShortcutOptions
-) {
-  if (!options.canGoToParent || isInsideDialog(event.target)) return
-  event.preventDefault()
-  options.onGoToParent()
-}
-
-function toggleTheme(
-  event: KeyboardEvent,
-  options: LibraryKeyboardShortcutOptions
-) {
-  event.preventDefault()
-  options.onThemeToggle()
-}
-
-function cycleMediaFilter(
-  event: KeyboardEvent,
-  options: LibraryKeyboardShortcutOptions
-) {
-  if (options.activeView !== "all") return
-  event.preventDefault()
-  options.onMediaFilterCycle()
-}
-
-function toggleView(
-  event: KeyboardEvent,
-  options: LibraryKeyboardShortcutOptions
-) {
-  event.preventDefault()
-  options.onViewToggle()
-}
-
-function toggleSelectionMode(
-  event: KeyboardEvent,
-  options: LibraryKeyboardShortcutOptions
-) {
-  if (options.activeView !== "all") return
-  if (!options.hasItems || isDialogOpen()) return
-  event.preventDefault()
-  options.onSelectionModeToggle()
-}
-
-function openUpload(
-  event: KeyboardEvent,
-  options: LibraryKeyboardShortcutOptions
-) {
-  if (isInsideDialog(event.target)) return
-  event.preventDefault()
-  options.onUpload()
+  switch (event.key.toLowerCase()) {
+    case "d":
+      return options.onThemeToggle
+    case "s":
+      return options.onViewToggle
+    case "f":
+      return options.activeView === "all"
+        ? options.onMediaFilterCycle
+        : undefined
+    case "m":
+      return options.activeView === "all" && options.hasItems && !isDialogOpen()
+        ? options.onSelectionModeToggle
+        : undefined
+    case "escape":
+      return options.isSelectionMode && !isDialogOpen()
+        ? options.onExitSelection
+        : undefined
+    case "arrowdown":
+      return options.canGoToParent && !isInsideDialog(event.target)
+        ? options.onGoToParent
+        : undefined
+    case "u":
+      return !isInsideDialog(event.target) ? options.onUpload : undefined
+    default:
+      return undefined
+  }
 }
 
 function isCommandPaletteShortcut(event: KeyboardEvent) {
