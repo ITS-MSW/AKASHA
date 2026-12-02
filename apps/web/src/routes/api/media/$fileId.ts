@@ -7,7 +7,6 @@ import {
 import {
   createDriveMediaRequestHeaders,
   createMediaProxyResponse,
-  createThumbnailProxyResponse,
 } from "@/server/drive/media-proxy.server"
 import {
   fetchDriveThumbnail,
@@ -80,7 +79,7 @@ export const Route = createFileRoute("/api/media/$fileId")({
             })
           }
 
-          return createThumbnailProxyResponse(thumbnailResponse)
+          return createMediaProxyResponse(thumbnailResponse)
         }
 
         const driveResponse = await fetch(

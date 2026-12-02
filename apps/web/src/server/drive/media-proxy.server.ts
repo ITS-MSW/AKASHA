@@ -25,28 +25,14 @@ export function createDriveMediaRequestHeaders(
 }
 
 export function createMediaProxyResponse(driveResponse: Response) {
-  return createProxyResponse(driveResponse, "private, max-age=86400, immutable")
-}
-
-export function createThumbnailProxyResponse(driveResponse: Response) {
-  return createProxyResponse(driveResponse, "private, max-age=86400, immutable")
-}
-
-function createProxyResponse(
-  driveResponse: Response,
-  cacheControl: string,
-  variesBySession = true
-) {
   const responseHeaders = new Headers({
-    "Cache-Control": cacheControl,
+    "Cache-Control": "private, max-age=86400, immutable",
+    "Content-Security-Policy": "sandbox",
+    Vary: "Cookie, Authorization, Range",
     "Content-Type":
       driveResponse.headers.get("Content-Type") ?? "application/octet-stream",
     "X-Content-Type-Options": "nosniff",
   })
-
-  if (variesBySession) {
-    responseHeaders.set("Vary", "Cookie, Authorization, Range")
-  }
 
   for (const name of FORWARDED_RESPONSE_HEADERS) {
     copyHeader(driveResponse.headers, responseHeaders, name)
