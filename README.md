@@ -14,10 +14,12 @@ The web app's server functions and API routes are the backend for v1, so a separ
 
 ## Setup
 
-Install dependencies:
+Use Bun 1.4.5 for this workspace. The web app requires a licensed HeroUI Pro install. Sign in with the HeroUI Pro CLI on a development machine, or supply the CI/CD token through `HEROUI_AUTH_TOKEN` in the build environment. The install downloads the Pro components and stylesheet.
+
+Install the locked dependencies:
 
 ```bash
-bun install
+bun install --frozen-lockfile
 ```
 
 Create the web environment:

@@ -20,5 +20,9 @@
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
     "@playwright/test": "^1.65.2"
-  }
+  },
+  "trustedDependencies": [
+    "@heroui-pro/react",
+    "heroui-pro"
+  ]
 }
