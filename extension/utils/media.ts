@@ -24,23 +24,26 @@ export function findSmallestMediaAtPoint<T extends RectSource>(
   clientX: number,
   clientY: number
 ) {
-  return media
-    .filter((item) => {
-      const rect = item.getBoundingClientRect()
-      return (
-        rect.width > 0 &&
-        rect.height > 0 &&
-        clientX >= rect.left &&
-        clientX <= rect.right &&
-        clientY >= rect.top &&
-        clientY <= rect.bottom
-      )
-    })
-    .sort((left, right) => {
-      const leftRect = left.getBoundingClientRect()
-      const rightRect = right.getBoundingClientRect()
-      return leftRect.width * leftRect.height - rightRect.width * rightRect.height
-    })[0]
+  let smallest: T | undefined
+  let smallestArea = Infinity
+  for (const item of media) {
+    const { left, right, top, bottom, width, height } = item.getBoundingClientRect()
+    if (
+      width > 0 &&
+      height > 0 &&
+      clientX >= left &&
+      clientX <= right &&
+      clientY >= top &&
+      clientY <= bottom
+    ) {
+      const area = width * height
+      if (!smallest || area < smallestArea) {
+        smallest = item
+        smallestArea = area
+      }
+    }
+  }
+  return smallest
 }
 
 export function findLargestVisibleMedia<T extends RectSource>(

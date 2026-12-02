@@ -33,7 +33,8 @@ summary {
   cursor: pointer;
 }
 
-.akasha-panel::-webkit-scrollbar {
+.akasha-panel::-webkit-scrollbar,
+.folder-options::-webkit-scrollbar {
   display: none;
   width: 0;
   height: 0;
@@ -323,12 +324,6 @@ p {
   animation: folder-list-in 120ms ease-out;
 }
 
-.folder-options::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
-}
-
 .folder-options [role="listbox"] {
   margin: 0;
   padding: 0;
@@ -425,8 +420,7 @@ p {
 }
 
 .status-line,
-.empty-state,
-.saved-state {
+.empty-state {
   display: flex;
   min-height: 88px;
   align-items: center;
@@ -439,16 +433,6 @@ p {
 .empty-state svg {
   width: 20px;
   height: 20px;
-}
-
-.saved-state {
-  color: var(--akasha-foreground);
-}
-
-.saved-state svg {
-  width: 22px;
-  height: 22px;
-  color: var(--akasha-accent);
 }
 
 .error-message {
