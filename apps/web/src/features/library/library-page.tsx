@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { FolderSimplePlusIcon, XIcon, StackIcon } from "@phosphor-icons/react"
-import { Button, Card, Chip, Label, Typography } from "@heroui/react"
+import { Button, Card, Chip, Label, Toast, Typography } from "@heroui/react"
 import { ContextMenu } from "@heroui-pro/react"
 import { getFolderDescendantIds, getFolderPath } from "@akasha/contracts"
 import type { LibraryFolder } from "@akasha/contracts"
@@ -547,6 +547,7 @@ export function LibraryPage({
         onRefresh={onRefresh}
         ref={uploaderRef}
       />
+      <Toast.Provider placement="bottom end" />
     </div>
   )
 }
