@@ -12,7 +12,7 @@ import { Segment } from "@heroui-pro/react"
 import type { LibraryFolder } from "@akasha/contracts"
 
 import type { ThemePreference } from "@/features/theme/theme"
-import type { DriveLibraryUser } from "@/server/drive/library.server"
+import type { DriveLibrarySnapshot } from "@/server/drive/library.server"
 import { LibraryAccountMenu } from "./library-account-menu"
 import { LibraryFilterMenu } from "./library-filter-menu"
 import type { LibrarySortOrder } from "./library-items"
@@ -35,7 +35,7 @@ type LibraryToolbarProps = {
   onViewChange: (view: "all" | "folders") => void
   sortOrder: LibrarySortOrder
   theme: ThemePreference
-  user?: DriveLibraryUser
+  user?: DriveLibrarySnapshot["user"]
 }
 
 export function LibraryToolbar({
