@@ -10,6 +10,7 @@ import {
 } from "@/server/drive/media-proxy.server"
 import {
   fetchDriveThumbnail,
+  isDriveThumbnailSize,
   verifyDriveThumbnailToken,
 } from "@/server/drive/drive-thumbnail.server"
 import { createDriveClient } from "@/server/drive/drive.server"
@@ -49,7 +50,16 @@ async function getDriveMedia(request: Request, fileId: string) {
     return new Response("Library access expired.", { status: 401 })
   }
 
-  const previewToken = new URL(request.url).searchParams.get("preview")
+  const params = new URL(request.url).searchParams
+  const previewToken = params.get("preview")
+  const sizes = params.getAll("size")
+  const size = sizes.at(0)
+  if (
+    size !== undefined &&
+    (!previewToken || sizes.length !== 1 || !isDriveThumbnailSize(size))
+  ) {
+    return new Response("Invalid preview size.", { status: 400 })
+  }
   if (previewToken) {
     let thumbnailPayload: ReturnType<typeof verifyDriveThumbnailToken>
 
@@ -68,7 +78,8 @@ async function getDriveMedia(request: Request, fileId: string) {
     let thumbnailResponse = await fetchDriveThumbnail(
       thumbnailPayload.thumbnailUrl,
       credentials.accessToken,
-      request
+      request,
+      { size }
     )
 
     if ([401, 403, 404].includes(thumbnailResponse.status)) {
@@ -88,7 +99,8 @@ async function getDriveMedia(request: Request, fileId: string) {
       thumbnailResponse = await fetchDriveThumbnail(
         refreshedFile.data.thumbnailLink,
         credentials.accessToken,
-        request
+        request,
+        { size }
       )
     }
 

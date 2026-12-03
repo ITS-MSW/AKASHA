@@ -78,7 +78,7 @@ describe("Drive thumbnail fetch", () => {
       thumbnailUrl,
       "access-token",
       request,
-      fetcher
+      { fetcher }
     )
 
     expect(response.status).toBe(200)
@@ -107,7 +107,7 @@ describe("Drive thumbnail fetch", () => {
         thumbnailUrl,
         "access-token",
         new Request(thumbnailUrl),
-        fetcher
+        { fetcher }
       )
     ).rejects.toThrow("Invalid thumbnail URL")
     expect(fetcher).toHaveBeenCalledTimes(1)
@@ -127,7 +127,7 @@ describe("Drive thumbnail fetch", () => {
       )
     )
     await expect(
-      fetchDriveThumbnail(thumbnailUrl, "access-token", request, fetcher)
+      fetchDriveThumbnail(thumbnailUrl, "access-token", request, { fetcher })
     ).rejects.toBe(reason)
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
