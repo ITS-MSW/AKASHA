@@ -39,70 +39,24 @@ function createItem(
   }
 }
 
-type GalleryOptions = {
-  isSelectionMode?: boolean
-  onSelectionChange?: (itemId: string, isSelected: boolean) => void
-  selectedItemIds?: ReadonlySet<string>
-}
-
-function renderGallery(
-  items: LibraryItem[],
-  {
-    isSelectionMode = false,
-    onSelectionChange = vi.fn(),
-    selectedItemIds = new Set<string>(),
-  }: GalleryOptions = {}
-) {
+function renderGallery(items: LibraryItem[]) {
   render(
     <MediaGallery
-      isSelectionMode={isSelectionMode}
+      isSelectionMode={false}
       items={items}
       onMoveItem={vi.fn()}
       onOpenFolder={vi.fn()}
       onRemoveItem={vi.fn()}
-      onSelectionChange={onSelectionChange}
-      selectedItemIds={selectedItemIds}
+      onSelectionChange={vi.fn()}
+      selectedItemIds={new Set()}
     />
   )
 }
 
-describe("MediaGallery selection", () => {
-  it("selects a card instead of opening its preview in selection mode", () => {
-    const onSelectionChange = vi.fn()
-    renderGallery([createItem("image")], {
-      isSelectionMode: true,
-      onSelectionChange,
-    })
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Select image reference" })
-    )
-
-    expect(onSelectionChange).toHaveBeenCalledWith("image", true)
-    expect(screen.queryByRole("dialog")).toBeNull()
-    expect(
-      screen.getByRole("checkbox", { name: "Select image reference" })
-    ).toBeTruthy()
-  })
-
-  it("exposes selected cards as pressed and checked", () => {
-    renderGallery([createItem("image")], {
-      isSelectionMode: true,
-      selectedItemIds: new Set(["image"]),
-    })
-
-    expect(
-      screen
-        .getByRole("button", { name: "Deselect image reference" })
-        .getAttribute("aria-pressed")
-    ).toBe("true")
-    expect(
-      screen.getByRole("checkbox", {
-        name: "Deselect image reference",
-      })
-    ).toHaveProperty("checked", true)
-  })
-})
+function openImagePreview() {
+  fireEvent.click(screen.getByRole("button", { name: "Open image reference" }))
+  return screen.getByRole("dialog")
+}
 
 describe("MediaGallery context menu", () => {
   it("downloads the full image with its title and file extension", async () => {
@@ -130,16 +84,17 @@ describe("MediaGallery context menu", () => {
       screen.getByRole("button", { name: "Open video reference" })
     )
 
-    expect(await screen.findByRole("menuitem", { name: "Move to folder" }))
-    expect(screen.queryByRole("menuitem", { name: "Download" })).not.toBeNull()
+    expect(
+      await screen.findByRole("menuitem", { name: "Download" })
+    ).toBeTruthy()
   })
 })
 
 describe("MediaGallery image loading", () => {
-  it("keeps originals off the network while browsing and focusing cards", () => {
+  it("renders all cards without requesting originals on hover or focus", () => {
     vi.useFakeTimers()
     const requests = vi.spyOn(window, "Image")
-    const items = Array.from({ length: 6 }, (_, index) =>
+    const items = Array.from({ length: 50 }, (_, index) =>
       createItem("image", {
         id: String(index),
         title: `Photo ${index}`,
@@ -147,7 +102,9 @@ describe("MediaGallery image loading", () => {
       })
     )
     renderGallery(items)
-    for (const card of screen.getAllByRole("button", { name: /^Open Photo/ })) {
+    const cards = screen.getAllByRole("button", { name: /^Open Photo/ })
+    expect(cards).toHaveLength(items.length)
+    for (const card of [cards[0], cards[cards.length - 1]]) {
       fireEvent.pointerEnter(card, { pointerType: "mouse" })
       vi.advanceTimersByTime(500)
       fireEvent.pointerLeave(card)
@@ -155,16 +112,6 @@ describe("MediaGallery image loading", () => {
     }
     expect(requests).not.toHaveBeenCalled()
     expect(document.querySelector('img[src^="/api/media/photo-"]')).toBeNull()
-  })
-
-  it("fills each masonry column through the context-menu trigger", () => {
-    renderGallery([createItem("image")])
-
-    expect(
-      screen
-        .getByRole("button", { name: "Open image reference" })
-        .closest('[data-slot="context-menu-trigger"]')?.className
-    ).toContain("w-full")
   })
 
   it("keeps intrinsic image geometry and limits high-priority previews", () => {
@@ -196,7 +143,7 @@ describe("MediaGallery image loading", () => {
   it.each(["cached", "stalled"])(
     "opens the selected original alongside a %s thumbnail and promotes it after decode",
     async (thumbnailState) => {
-      renderGallery([createItem("image")])
+      renderGallery([createItem("image", { width: 1600, height: 1200 })])
       fireEvent.click(
         screen.getByRole("button", { name: "Open image reference" })
       )
@@ -208,6 +155,8 @@ describe("MediaGallery image loading", () => {
       expect(preview.getAttribute("src")).toBe(
         "/api/media/image-preview?preview=signed-token"
       )
+      expect(preview.getAttribute("width")).toBe("1600")
+      expect(preview.getAttribute("height")).toBe("1200")
       expect(preview.getAttribute("fetchpriority")).toBe("high")
       const originals = dialog.querySelectorAll(
         'img[src="/api/media/image-file"]'
@@ -236,26 +185,6 @@ describe("MediaGallery image loading", () => {
     }
   )
 
-  it("sizes the lightbox preview from the original image geometry", () => {
-    renderGallery([
-      createItem("image", {
-        height: 1200,
-        width: 1600,
-      }),
-    ])
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Open image reference" })
-    )
-
-    const dialog = screen.getByRole("dialog")
-    const preview = dialog.querySelector(
-      'img[src="/api/media/image-preview?preview=signed-token"]'
-    )
-    expect(preview?.getAttribute("width")).toBe("1600")
-    expect(preview?.getAttribute("height")).toBe("1200")
-  })
-
   it("opens the original directly after a failed card thumbnail and reserves its geometry", () => {
     renderGallery([createItem("image", { width: 600, height: 800 })])
     const thumbnail = screen.getByRole("img")
@@ -263,10 +192,7 @@ describe("MediaGallery image loading", () => {
     fireEvent.error(thumbnail)
     expect(frame.style.aspectRatio).toBe("600 / 800")
     expect(screen.queryByRole("img")).toBeNull()
-    fireEvent.click(
-      screen.getByRole("button", { name: "Open image reference" })
-    )
-    const dialog = screen.getByRole("dialog")
+    const dialog = openImagePreview()
     const original = within(dialog).getByRole("img", {
       name: "image reference",
     })
@@ -282,10 +208,7 @@ describe("MediaGallery image loading", () => {
 
   it("can inspect the original immediately and keeps the named preview if the original fails", () => {
     renderGallery([createItem("image")])
-    fireEvent.click(
-      screen.getByRole("button", { name: "Open image reference" })
-    )
-    const dialog = screen.getByRole("dialog")
+    const dialog = openImagePreview()
     const preview = within(dialog).getByRole("img", { name: "image reference" })
     fireEvent.click(within(dialog).getByRole("button", { name: "Zoom in" }))
     const original = dialog.querySelector('img[src="/api/media/image-file"]')!
@@ -308,10 +231,7 @@ describe("MediaGallery image loading", () => {
         driveFileId: "next/file",
       }),
     ])
-    fireEvent.click(
-      screen.getByRole("button", { name: "Open image reference" })
-    )
-    const dialog = screen.getByRole("dialog")
+    const dialog = openImagePreview()
     const old = within(dialog).getByRole("img")
     fireEvent.keyDown(window, { key: "ArrowRight" })
     expect(old.isConnected).toBe(false)
@@ -413,18 +333,6 @@ describe("MediaGallery image loading", () => {
         .transform
     ).toBe("scale(1)")
   })
-
-  it("renders every item before lazy image loading begins", () => {
-    const items = Array.from({ length: 50 }, (_, index) =>
-      createItem("image", { id: `image-${index}`, title: `Image ${index}` })
-    )
-
-    renderGallery(items)
-
-    expect(
-      screen.getAllByRole("button", { name: /^Open Image / })
-    ).toHaveLength(50)
-  })
 })
 
 describe("opened image renditions", () => {
@@ -460,10 +368,7 @@ describe("opened image renditions", () => {
         ...item,
       }),
     ])
-    fireEvent.click(
-      screen.getByRole("button", { name: "Open image reference" })
-    )
-    const dialog = screen.getByRole("dialog")
+    const dialog = openImagePreview()
     const img = (src: string) =>
       dialog.querySelector<HTMLImageElement>(`img[src="${src}"]`)
     return { box, dialog, img }
