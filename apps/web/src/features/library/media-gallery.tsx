@@ -26,12 +26,15 @@ import type { RefObject } from "react"
 import type { LibraryItem } from "@akasha/contracts"
 
 import { LightboxImage } from "./lightbox-image"
+import { frameSize } from "./preview-rendition"
+import { schedulePreviewWarm } from "./warm-preview"
 import {
   isEditingTarget,
   shouldSkipKeyboardEvent,
 } from "./use-library-keyboard-shortcuts"
 
 const PRIORITY_IMAGE_COUNT = 2
+const intentDwellMs = 160
 
 type MediaGalleryProps = {
   poolMode?: boolean
@@ -75,6 +78,25 @@ export const MediaGallery = memo(function MediaGallery({
     )
   }, [])
 
+  const gridCanWarm = useRef(false)
+  const gridWarm = useRef<(() => void) | undefined>(undefined)
+  const cancelGridWarm = useCallback(() => {
+    gridWarm.current?.()
+    gridWarm.current = undefined
+  }, [])
+  const warmCard = useCallback(
+    (item: LibraryItem, thumbnail: string | undefined, delay: number) => {
+      if (!gridCanWarm.current) return
+      cancelGridWarm()
+      gridWarm.current = schedulePreviewWarm(item, thumbnail, delay)
+    },
+    [cancelGridWarm]
+  )
+  useLayoutEffect(() => {
+    gridCanWarm.current = activeIndex === null && !isSelectionMode
+    return cancelGridWarm
+  }, [activeIndex, isSelectionMode, failedThumbnails, items, cancelGridWarm])
+
   if (items.length === 0) {
     return (
       <div className="grid min-h-[28rem] place-items-center">
@@ -104,6 +126,8 @@ export const MediaGallery = memo(function MediaGallery({
                 ? item.thumbnailUrl
                 : undefined
             }
+            onWarm={warmCard}
+            onCancelWarm={cancelGridWarm}
             onThumbnailError={markThumbnailFailed}
             key={item.id}
             onMove={onMoveItem}
@@ -129,6 +153,12 @@ export const MediaGallery = memo(function MediaGallery({
 
 type MediaCardProps = {
   thumbnailUrl: string | undefined
+  onWarm: (
+    item: LibraryItem,
+    thumbnail: string | undefined,
+    delay: number
+  ) => void
+  onCancelWarm: () => void
   onThumbnailError: (url: string) => void
   inPool: boolean
   onTogglePool?: (itemId: string) => void
@@ -163,6 +193,8 @@ const MediaCard = memo(function MediaCard({
   priority,
   thumbnailUrl,
   onThumbnailError,
+  onWarm,
+  onCancelWarm,
 }: MediaCardProps) {
   const hasIntrinsicSize = Boolean(item.width && item.height)
   const card = (
@@ -211,6 +243,25 @@ const MediaCard = memo(function MediaCard({
         }
         aria-pressed={isSelectionMode ? isSelected : undefined}
         className="block w-full cursor-pointer appearance-none overflow-hidden rounded-2xl border-0 bg-transparent p-0 text-inherit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        onPointerEnter={(event) => {
+          if (event.pointerType === "mouse" && !event.buttons)
+            onWarm(item, thumbnailUrl, intentDwellMs)
+        }}
+        onPointerLeave={onCancelWarm}
+        onPointerCancel={onCancelWarm}
+        onPointerDown={(event) => {
+          if (
+            event.pointerType === "touch" &&
+            event.button === 0 &&
+            event.isPrimary
+          )
+            onWarm(item, thumbnailUrl, 0)
+        }}
+        onFocus={(event) => {
+          if (event.currentTarget.matches(":focus-visible"))
+            onWarm(item, thumbnailUrl, intentDwellMs)
+        }}
+        onBlur={onCancelWarm}
         onClick={
           isSelectionMode
             ? () => onSelectionChange(item.id, !isSelected)
@@ -380,6 +431,13 @@ function MediaLightbox({
   const [scale, setScale] = useState(1)
   const currentIndex = activeIndex ?? 0
   const activeItem = activeIndex === null ? null : (items[activeIndex] ?? null)
+  const next = activeIndex === null ? undefined : items[activeIndex + 1]
+  const nextPhoto =
+    next?.kind === "image" &&
+    next.thumbnailUrl &&
+    !failedThumbnails.has(next.thumbnailUrl)
+      ? next
+      : undefined
   const inPool = activeItem ? (poolItemIds?.has(activeItem.id) ?? false) : false
   const canGoBack = activeIndex !== null && activeIndex > 0
   const canGoForward = activeIndex !== null && activeIndex < items.length - 1
@@ -588,6 +646,7 @@ function MediaLightbox({
                 ) : (
                   <ProgressiveImage
                     item={activeItem}
+                    nextItem={nextPhoto}
                     thumbnailUrl={
                       activeItem.thumbnailUrl &&
                       !failedThumbnails.has(activeItem.thumbnailUrl)
@@ -609,6 +668,7 @@ function MediaLightbox({
 
 function ProgressiveImage({
   item,
+  nextItem,
   thumbnailUrl,
   scale,
   inspection,
@@ -616,6 +676,7 @@ function ProgressiveImage({
   item: LibraryItem
   thumbnailUrl: string | undefined
   scale: number
+  nextItem?: LibraryItem
   inspection: RefObject<InspectionState>
 }) {
   const [isModifierHeld, setIsModifierHeld] = useState(
@@ -684,10 +745,7 @@ function ProgressiveImage({
       className="grid max-w-full min-w-0 place-items-center"
       style={
         item.width && item.height
-          ? {
-              width: `min(100%, 100rem, ${item.width}px, calc((100dvh - 6rem) * ${item.width / item.height}))`,
-              aspectRatio: `${item.width} / ${item.height}`,
-            }
+          ? frameSize(item.width, item.height)
           : undefined
       }
       ref={zoomFrame}
@@ -712,6 +770,7 @@ function ProgressiveImage({
       >
         <LightboxImage
           frame={zoomFrame}
+          nextItem={nextItem}
           item={item}
           thumbnailUrl={thumbnailUrl}
           inspecting={isInspecting || scale > 1}

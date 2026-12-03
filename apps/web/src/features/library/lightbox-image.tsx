@@ -3,21 +3,16 @@ import { ImageIcon } from "@phosphor-icons/react"
 import type { RefObject } from "react"
 import type { LibraryItem } from "@akasha/contracts"
 
-const renditionSizes = [1024, 1600, 2560]
+import {
+  fitScale,
+  renditionForScale,
+  signedRenditionSource,
+} from "./preview-rendition"
+import { rememberRendition, schedulePreviewWarm } from "./warm-preview"
+
 const fallbackDelayMs = 1200
 
 type Pixels = { width: number; height: number }
-
-function signedPreview(thumbnail: string | undefined, original: string) {
-  if (!thumbnail || !URL.canParse(thumbnail, window.location.href)) return
-  const url = new URL(thumbnail, window.location.href)
-  if (
-    url.origin === window.location.origin &&
-    url.pathname === original &&
-    url.searchParams.get("preview")
-  )
-    return url
-}
 
 function isSharp(image: Pixels, target: Pixels, native: Pixels) {
   const scale =
@@ -33,41 +28,24 @@ function isSharp(image: Pixels, target: Pixels, native: Pixels) {
   )
 }
 
-function fitScale(frame: HTMLElement, width: number, height: number) {
-  // Layout dimensions exclude the modal entrance animation and inspection transform.
-  const box = frame.getBoundingClientRect()
-  return Math.min(
-    1,
-    ((frame.clientWidth || box.width) * window.devicePixelRatio) / width,
-    ((frame.clientHeight || box.height) * window.devicePixelRatio) / height
-  )
-}
-
 export function LightboxImage({
   item,
   thumbnailUrl,
   inspecting,
   frame,
+  nextItem,
 }: {
   item: LibraryItem
   thumbnailUrl: string | undefined
+  nextItem?: LibraryItem
   inspecting: boolean
   frame: RefObject<HTMLDivElement | null>
 }) {
   const original = `/api/media/${encodeURIComponent(item.driveFileId)}`
   const { width = 0, height = 0, mimeType } = item
   const longest = Math.max(width, height)
-  const url = signedPreview(thumbnailUrl, original)
-  const eligible = Boolean(
-    url &&
-    width &&
-    height &&
-    longest > renditionSizes[0] &&
-    (mimeType === "image/jpeg" ||
-      mimeType === "image/png" ||
-      mimeType === "image/webp") &&
-    (item.byteSize === undefined || item.byteSize > 64 * 1024)
-  )
+  const url = signedRenditionSource(item, thumbnailUrl)
+  const eligible = Boolean(url)
 
   const [scale, setScale] = useState(0)
   const [originalOnly, setOriginalOnly] = useState(false)
@@ -111,13 +89,11 @@ export function LightboxImage({
     }
   }, [frame, width, height, measuring])
 
-  const tier = renditionSizes.find((size) => size >= Math.ceil(scale * longest))
   const target = { width: width * scale, height: height * scale }
-  let rendition: string | undefined
-  if (measuring && !smallFailed && url && scale > 0 && tier && tier < longest) {
-    url.searchParams.set("size", String(tier))
-    rendition = url.pathname + url.search
-  }
+  const rendition =
+    measuring && !smallFailed && url
+      ? renditionForScale(url, scale, longest)
+      : undefined
   const outgrown =
     ready &&
     ready.src === rendition &&
@@ -142,6 +118,18 @@ export function LightboxImage({
     const timer = window.setTimeout(() => setFallbackDue(true), fallbackDelayMs)
     return () => window.clearTimeout(timer)
   }, [needOriginal, measuring, ready?.src, rendition])
+
+  const settled =
+    originalState === "ready" ||
+    ((!needOriginal || originalState === "failed") &&
+      !outgrown &&
+      rendition !== undefined &&
+      ready?.src === rendition)
+  useEffect(() => {
+    if (settled && !inspecting && nextItem) {
+      return schedulePreviewWarm(nextItem, nextItem.thumbnailUrl)
+    }
+  }, [settled, inspecting, nextItem])
 
   const small =
     thumbnailUrl && thumbnailUrl !== original && !smallFailed
@@ -188,6 +176,7 @@ export function LightboxImage({
       setOriginalOnly(true)
       return
     }
+    rememberRendition(src)
     setReady({ ...pixels, src })
   }
 
