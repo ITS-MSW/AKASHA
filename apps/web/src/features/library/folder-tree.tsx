@@ -9,6 +9,8 @@ import { ContextMenu } from "@heroui-pro/react"
 import { Link } from "@tanstack/react-router"
 import type { LibraryFolder, LibraryItem } from "@akasha/contracts"
 
+import { getFolderPreviews } from "./folder-previews"
+
 type FolderGalleryProps = {
   folders: LibraryFolder[]
   items: LibraryItem[]
@@ -17,8 +19,6 @@ type FolderGalleryProps = {
   onRemoveFolder: (folder: LibraryFolder) => void
   onRenameFolder: (folder: LibraryFolder) => void
 }
-
-const maximumFolderPreviews = 3
 
 export function FolderGallery({
   folders,
@@ -30,8 +30,8 @@ export function FolderGallery({
 }: FolderGalleryProps) {
   const linkRefs = useRef<Array<HTMLAnchorElement | null>>([])
   const previewsByFolder = useMemo(
-    () => getFolderPreviews(libraryFolders, items),
-    [items, libraryFolders]
+    () => getFolderPreviews(folders, libraryFolders, items),
+    [folders, items, libraryFolders]
   )
 
   if (folders.length === 0) {
@@ -184,85 +184,4 @@ function getPreviewTransform(index: number, total: number) {
     return "-translate-x-1/2 -translate-y-[6%] rotate-1 group-hover:-translate-y-4 group-hover:rotate-1"
   }
   return "-translate-x-[12%] rotate-9 group-hover:-translate-y-2.5 group-hover:rotate-11"
-}
-
-export function getFolderPreviews(
-  folders: LibraryFolder[],
-  items: LibraryItem[]
-) {
-  const childrenByFolder = new Map<string, string[]>()
-  const mediaByFolder = new Map<string, LibraryItem[]>()
-
-  for (const folder of folders) {
-    indexFolderChild(childrenByFolder, folder)
-  }
-
-  for (const item of items) {
-    indexFolderMedia(mediaByFolder, item)
-  }
-
-  return new Map(
-    folders.map((folder) => [
-      folder.id,
-      collectFolderPreviews(
-        folder.id,
-        childrenByFolder,
-        mediaByFolder,
-        new Set()
-      ),
-    ])
-  )
-}
-
-function collectFolderPreviews(
-  folderId: string,
-  childrenByFolder: Map<string, string[]>,
-  mediaByFolder: Map<string, LibraryItem[]>,
-  visited: Set<string>
-): LibraryItem[] {
-  if (visited.has(folderId)) return []
-  visited.add(folderId)
-
-  const previews = getMapValues(mediaByFolder, folderId).slice(
-    0,
-    maximumFolderPreviews
-  )
-
-  for (const childId of getMapValues(childrenByFolder, folderId)) {
-    if (previews.length >= maximumFolderPreviews) break
-    previews.push(
-      ...collectFolderPreviews(
-        childId,
-        childrenByFolder,
-        mediaByFolder,
-        visited
-      ).slice(0, maximumFolderPreviews - previews.length)
-    )
-  }
-
-  return previews
-}
-
-function indexFolderChild(
-  childrenByFolder: Map<string, string[]>,
-  folder: LibraryFolder
-) {
-  if (!folder.parentId) return
-  const children = getMapValues(childrenByFolder, folder.parentId)
-  children.push(folder.id)
-  childrenByFolder.set(folder.parentId, children)
-}
-
-function indexFolderMedia(
-  mediaByFolder: Map<string, LibraryItem[]>,
-  item: LibraryItem
-) {
-  if (!item.thumbnailUrl) return
-  const media = getMapValues(mediaByFolder, item.folderId)
-  media.push(item)
-  mediaByFolder.set(item.folderId, media)
-}
-
-function getMapValues<T>(valuesByKey: Map<string, T[]>, key: string) {
-  return valuesByKey.get(key) ?? []
 }

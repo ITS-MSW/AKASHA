@@ -4,7 +4,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { LibraryFolder, LibraryItem } from "@akasha/contracts"
 
-import { FolderGallery, getFolderPreviews } from "./folder-tree"
+import { FolderGallery } from "./folder-tree"
+import { getFolderPreviews } from "./folder-previews"
 
 vi.mock("@tanstack/react-router", async () => {
   const { forwardRef } = await import("react")
@@ -47,7 +48,7 @@ function createItem(
 
 describe("getFolderPreviews", () => {
   it("collects at most three media previews from a folder and its descendants", () => {
-    const previews = getFolderPreviews(folders, [
+    const previews = getFolderPreviews([folders[0]], folders, [
       createItem("parent-image", "parent"),
       createItem("child-image-one", "child"),
       createItem("child-video", "child", "video"),
@@ -55,6 +56,7 @@ describe("getFolderPreviews", () => {
       createItem("child-image-three", "child"),
     ])
 
+    expect([...previews.keys()]).toEqual(["parent"])
     expect(previews.get("parent")?.map((item) => item.id)).toEqual([
       "parent-image",
       "child-image-one",
@@ -66,7 +68,9 @@ describe("getFolderPreviews", () => {
     const item = createItem("image", "parent")
     delete item.thumbnailUrl
 
-    expect(getFolderPreviews(folders, [item]).get("parent")).toEqual([])
+    expect(
+      getFolderPreviews([folders[0]], folders, [item]).get("parent")
+    ).toEqual([])
   })
 })
 
