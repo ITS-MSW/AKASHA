@@ -88,21 +88,23 @@ export function verifyDriveThumbnailToken(
 export async function fetchDriveThumbnail(
   thumbnailUrl: string,
   accessToken: string,
-  requestHeaders = new Headers(),
+  request: Pick<Request, "headers" | "signal">,
   fetcher: typeof fetch = fetch
 ) {
   let currentUrl = thumbnailUrl
 
   for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount++) {
+    request.signal.throwIfAborted()
     assertGoogleThumbnailUrl(currentUrl)
 
     const headers = new Headers({ Authorization: `Bearer ${accessToken}` })
-    const etag = requestHeaders.get("If-None-Match")
+    const etag = request.headers.get("If-None-Match")
     if (etag) headers.set("If-None-Match", etag)
 
     const response = await fetcher(currentUrl, {
       headers,
       redirect: "manual",
+      signal: request.signal,
     })
 
     if (![301, 302, 303, 307, 308].includes(response.status)) {
@@ -110,6 +112,7 @@ export async function fetchDriveThumbnail(
     }
 
     const location = response.headers.get("Location")
+    await response.body?.cancel()
     if (!location || redirectCount === MAX_REDIRECTS) {
       throw new Error("Thumbnail redirect could not be followed.")
     }

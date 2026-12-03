@@ -53,10 +53,14 @@ describe("Drive thumbnail tokens", () => {
 
 describe("Drive thumbnail fetch", () => {
   it("keeps credentials on validated Google redirects", async () => {
+    const cancel = vi.fn()
+    const request = new Request("https://example.test/preview", {
+      headers: { "If-None-Match": '"etag"' },
+    })
     const fetcher = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(
-        new Response(null, {
+        new Response(new ReadableStream({ cancel }), {
           headers: {
             Location: "https://lh4.googleusercontent.com/rendered-thumbnail",
           },
@@ -73,13 +77,18 @@ describe("Drive thumbnail fetch", () => {
     const response = await fetchDriveThumbnail(
       thumbnailUrl,
       "access-token",
-      new Headers({ "If-None-Match": '"etag"' }),
+      request,
       fetcher
     )
 
     expect(response.status).toBe(200)
+    expect(await response.text()).toBe("image")
+    expect(cancel).toHaveBeenCalledOnce()
     expect(fetcher).toHaveBeenCalledTimes(2)
-    expect(fetcher.mock.calls[1]?.[1]).toMatchObject({ redirect: "manual" })
+    for (const [, options] of fetcher.mock.calls) {
+      expect(options?.signal).toBe(request.signal)
+      expect(options?.redirect).toBe("manual")
+    }
     const headers = new Headers(fetcher.mock.calls[1]?.[1]?.headers)
     expect(headers.get("Authorization")).toBe("Bearer access-token")
     expect(headers.get("If-None-Match")).toBe('"etag"')
@@ -94,8 +103,32 @@ describe("Drive thumbnail fetch", () => {
     )
 
     await expect(
-      fetchDriveThumbnail(thumbnailUrl, "access-token", new Headers(), fetcher)
+      fetchDriveThumbnail(
+        thumbnailUrl,
+        "access-token",
+        new Request(thumbnailUrl),
+        fetcher
+      )
     ).rejects.toThrow("Invalid thumbnail URL")
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
+  it("stops before the next hop when the caller aborts during redirect cleanup", async () => {
+    const controller = new AbortController()
+    const reason = new Error("Preview closed")
+    const request = new Request(thumbnailUrl, { signal: controller.signal })
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        new ReadableStream({ cancel: () => controller.abort(reason) }),
+        {
+          status: 302,
+          headers: { Location: "/next" },
+        }
+      )
+    )
+    await expect(
+      fetchDriveThumbnail(thumbnailUrl, "access-token", request, fetcher)
+    ).rejects.toBe(reason)
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
