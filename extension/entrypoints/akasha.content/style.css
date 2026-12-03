@@ -100,14 +100,6 @@ input:focus-visible {
   font-size: 14px;
 }
 
-.akasha-mark {
-  width: 18px;
-  height: 18px;
-  border: 5px solid var(--akasha-accent);
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 2px var(--akasha-background);
-}
-
 .icon-button {
   display: grid;
   min-width: 40px;

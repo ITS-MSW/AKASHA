@@ -194,7 +194,7 @@ export default function App({ onClose }: { onClose: () => void }) {
       <main aria-label="Akasha Capture" aria-modal="true" className="akasha-panel" role="dialog">
         <header className="akasha-header">
           <div className="akasha-brand">
-            <span aria-hidden="true" className="akasha-mark" />
+            <img alt="" height={18} src={browser.runtime.getURL("/icon/48.png")} width={18} />
             <strong>Akasha</strong>
           </div>
           <button aria-label="Close" className="icon-button" onClick={onClose} type="button">

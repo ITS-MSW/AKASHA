@@ -46,7 +46,7 @@ export function AuthLanding({ connectionFailed = false }: AuthLandingProps) {
   return (
     <div className="flex min-h-dvh flex-col items-center bg-background px-4 py-6 text-foreground sm:px-8 md:px-12">
       <header className="fixed top-4 z-50 flex w-full max-w-2xl items-center justify-between rounded-full border border-[color-mix(in_oklch,var(--foreground)_15%,transparent)] bg-[color-mix(in_oklch,var(--foreground)_92%,var(--surface))] px-1.5 py-1.5 text-white dark:text-black">
-        <AkashaBrand className="text-muted-foreground px-2" showIcon={false} />
+        <AkashaBrand className="text-muted-foreground px-2" />
         <Link
           className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-black transition-colors hover:bg-neutral-100 dark:bg-black dark:text-white dark:hover:bg-neutral-900"
           href="https://github.com/PURPLE-ORCA/AKASHA"
