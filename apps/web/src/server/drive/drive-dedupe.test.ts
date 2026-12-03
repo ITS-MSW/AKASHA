@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { CONTENT_HASH_PROPERTY } from "./capture-dedupe.server"
+import {
+  CONTENT_HASH_PROPERTY,
+  SOURCE_HASH_PROPERTY,
+  createSourceFingerprint,
+} from "./capture-dedupe.server"
 import {
   backfillCaptureDedupeMetadata,
   saveCapture,
@@ -36,7 +40,24 @@ const draft = {
   title: "Reference",
 }
 
+const credentials = { refreshToken: "refresh-token" }
 const imageBytes = Buffer.from("image-bytes")
+
+function mockStreamedUpload(id: string) {
+  mocks.create.mockImplementationOnce(async ({ media, requestBody }) => {
+    for await (const _chunk of media.body) void _chunk
+    return {
+      data: {
+        id,
+        name: requestBody.name,
+        appProperties: requestBody.appProperties,
+      },
+    }
+  })
+  mocks.update.mockImplementationOnce(async ({ requestBody }) => ({
+    data: { id, ...requestBody },
+  }))
+}
 
 describe("Drive capture duplicate detection", () => {
   beforeEach(() => {
@@ -56,11 +77,7 @@ describe("Drive capture duplicate detection", () => {
       data: { files: [{ id: "existing", name: "reference.jpg" }] },
     })
 
-    const result = await saveCapture(
-      { refreshToken: "refresh-token" },
-      draft,
-      "folder"
-    )
+    const result = await saveCapture(credentials, draft, "folder")
 
     expect(result).toMatchObject({
       file: { id: "existing" },
@@ -90,11 +107,7 @@ describe("Drive capture duplicate detection", () => {
       data: { id: "new-upload", trashed: true },
     })
 
-    const result = await saveCapture(
-      { refreshToken: "refresh-token" },
-      draft,
-      "folder"
-    )
+    const result = await saveCapture(credentials, draft, "folder")
 
     expect(result).toMatchObject({
       file: { id: "existing" },
@@ -110,29 +123,9 @@ describe("Drive capture duplicate detection", () => {
 
   it("annotates a new streamed capture with its content hash", async () => {
     mocks.list.mockResolvedValue({ data: { files: [] } })
-    mocks.create.mockImplementationOnce(async ({ media, requestBody }) => {
-      for await (const _chunk of media.body) void _chunk
-      return {
-        data: {
-          appProperties: requestBody.appProperties,
-          id: "new-upload",
-          name: "reference.jpg",
-        },
-      }
-    })
-    mocks.update.mockImplementationOnce(async ({ requestBody }) => ({
-      data: {
-        appProperties: requestBody.appProperties,
-        id: "new-upload",
-        name: "reference.jpg",
-      },
-    }))
+    mockStreamedUpload("new-upload")
 
-    const result = await saveCapture(
-      { refreshToken: "refresh-token" },
-      draft,
-      "folder"
-    )
+    const result = await saveCapture(credentials, draft, "folder")
 
     expect(result.outcome).toBe("saved")
     expect(result.file.appProperties?.[CONTENT_HASH_PROPERTY]).toBe(
@@ -146,34 +139,14 @@ describe("Drive capture duplicate detection", () => {
       Buffer.alloc(24),
     ])
     mocks.list.mockResolvedValue({ data: { files: [] } })
-    mocks.create.mockImplementationOnce(async ({ media, requestBody }) => {
-      for await (const _chunk of media.body) void _chunk
-      return {
-        data: {
-          appProperties: requestBody.appProperties,
-          id: "local-upload",
-          name: requestBody.name,
-        },
-      }
-    })
-    mocks.update.mockImplementationOnce(async ({ requestBody }) => ({
-      data: {
-        appProperties: requestBody.appProperties,
-        id: "local-upload",
-        name: "Campaign Hero.png",
-      },
-    }))
+    mockStreamedUpload("local-upload")
 
-    const result = await saveUploadedImage(
-      { refreshToken: "refresh-token" },
-      "folder",
-      {
-        byteSize: pngBytes.byteLength,
-        fileName: "Campaign Hero.PNG",
-        mimeType: "image/png",
-        stream: new Blob([pngBytes]).stream(),
-      }
-    )
+    const result = await saveUploadedImage(credentials, "folder", {
+      byteSize: pngBytes.byteLength,
+      fileName: "Campaign Hero.PNG",
+      mimeType: "image/png",
+      stream: new Blob([pngBytes]).stream(),
+    })
 
     expect(result.outcome).toBe("saved")
     expect(mocks.create).toHaveBeenCalledWith(
@@ -211,9 +184,7 @@ describe("Drive capture duplicate detection", () => {
     })
     mocks.update.mockResolvedValueOnce({ data: { id: "existing" } })
 
-    const result = await backfillCaptureDedupeMetadata({
-      refreshToken: "refresh-token",
-    })
+    const result = await backfillCaptureDedupeMetadata(credentials)
 
     expect(result).toEqual({
       nextPageToken: "next-page",
@@ -227,6 +198,9 @@ describe("Drive capture duplicate detection", () => {
         requestBody: {
           appProperties: expect.objectContaining({
             [CONTENT_HASH_PROPERTY]: "abc123",
+            [SOURCE_HASH_PROPERTY]: createSourceFingerprint(draft.sourceUrl),
+            stillroomKind: "image",
+            stillroomType: "item",
           }),
         },
       })

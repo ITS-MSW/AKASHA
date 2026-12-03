@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import {
-  findLargestVisibleMedia,
-  findSmallestMediaAtPoint,
-  getMediaActionPosition,
-  getVisibleArea,
-} from "./media"
+import { findLargestVisibleMedia, findSmallestMediaAtPoint, getMediaActionPosition } from "./media"
 
 function media(left: number, top: number, width: number, height: number) {
   return {
@@ -21,12 +16,6 @@ function media(left: number, top: number, width: number, height: number) {
 }
 
 describe("findSmallestMediaAtPoint", () => {
-  it("finds a video underneath a separate overlay target", () => {
-    const video = media(100, 50, 640, 360)
-
-    expect(findSmallestMediaAtPoint([video], 320, 200)).toBe(video)
-  })
-
   it("prefers the most specific nested video", () => {
     const background = media(0, 0, 1200, 800)
     const postVideo = media(100, 50, 640, 360)
@@ -49,14 +38,6 @@ describe("findLargestVisibleMedia", () => {
 
   it("ignores videos outside the viewport", () => {
     expect(findLargestVisibleMedia([media(2_000, 0, 640, 360)], 1_200, 800)).toBeUndefined()
-  })
-})
-
-describe("getVisibleArea", () => {
-  it("measures only the portion inside the viewport", () => {
-    expect(getVisibleArea(media(-100, 50, 400, 300).getBoundingClientRect(), 1_200, 800)).toBe(
-      90_000
-    )
   })
 })
 

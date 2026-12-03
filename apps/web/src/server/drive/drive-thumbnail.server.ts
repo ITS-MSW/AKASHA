@@ -4,6 +4,14 @@ const TOKEN_VERSION = 1
 const TOKEN_BUCKET_MS = 24 * 60 * 60 * 1000
 const MAX_REDIRECTS = 5
 
+type DriveThumbnailSize = "1024" | "1600" | "2560"
+
+export function isDriveThumbnailSize(
+  value: string
+): value is DriveThumbnailSize {
+  return value === "1024" || value === "1600" || value === "2560"
+}
+
 type DriveThumbnailTokenPayload = {
   expiresAt: number
   fileId: string
@@ -89,9 +97,31 @@ export async function fetchDriveThumbnail(
   thumbnailUrl: string,
   accessToken: string,
   request: Pick<Request, "headers" | "signal">,
-  fetcher: typeof fetch = fetch
+  {
+    size,
+    fetcher = fetch,
+  }: { size?: DriveThumbnailSize; fetcher?: typeof fetch } = {}
 ) {
   let currentUrl = thumbnailUrl
+  if (size) {
+    request.signal.throwIfAborted()
+    const url = assertGoogleThumbnailUrl(thumbnailUrl)
+    // Only change the terminal sizing directive on Google's image-serving hosts.
+    const sizedPath =
+      /^(\/(?:d|rd-d|drive-storage)\/[A-Za-z0-9_=-]+)=s\d+(?:-c)?$/.exec(
+        url.pathname
+      )
+    if (
+      !/^lh[3-6]\.googleusercontent\.com$/.test(url.host) ||
+      !sizedPath ||
+      url.username ||
+      url.password
+    ) {
+      return new Response(null, { status: 422 })
+    }
+    url.pathname = `${sizedPath[1]}=s${size}`
+    currentUrl = url.href
+  }
 
   for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount++) {
     request.signal.throwIfAborted()
@@ -139,4 +169,5 @@ function assertGoogleThumbnailUrl(value: string) {
   if (url.protocol !== "https:" || !isGoogleHost) {
     throw new Error("Invalid thumbnail URL.")
   }
+  return url
 }

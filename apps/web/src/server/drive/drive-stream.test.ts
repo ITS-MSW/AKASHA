@@ -1,5 +1,6 @@
 import { Readable } from "node:stream"
 import { describe, expect, it } from "vitest"
+import { createContentHashTransform } from "./capture-dedupe.server"
 
 import {
   createImageValidationTransform,
@@ -11,7 +12,7 @@ import {
 } from "./drive.server"
 
 describe("capture upload stream", () => {
-  it("passes chunks through without waiting for the complete image", async () => {
+  it("limits and hashes the upload without buffering the entire image", async () => {
     let releaseSecondChunk: () => void = () => undefined
     const waitForRelease = new Promise<void>((resolve) => {
       releaseSecondChunk = resolve
@@ -21,7 +22,10 @@ describe("capture upload stream", () => {
       await waitForRelease
       yield Buffer.from("second")
     }
-    const stream = Readable.from(source()).pipe(createSizeLimitTransform(20))
+    const contentHash = createContentHashTransform()
+    const stream = Readable.from(source())
+      .pipe(createSizeLimitTransform(20))
+      .pipe(contentHash.stream)
     const chunks = stream[Symbol.asyncIterator]()
 
     const firstChunk = await chunks.next()
@@ -30,6 +34,10 @@ describe("capture upload stream", () => {
     releaseSecondChunk()
     const secondChunk = await chunks.next()
     expect(Buffer.from(secondChunk.value).toString()).toBe("second")
+    expect((await chunks.next()).done).toBe(true)
+    expect(contentHash.digest()).toBe(
+      "da83f63e1a473003712c18f5afc5a79044221943d1083c7c5a7ac7236d85e8d2"
+    )
   })
 
   it("rejects an image as soon as streamed bytes exceed the limit", async () => {

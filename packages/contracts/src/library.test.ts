@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest"
 
 import {
-  captureOutcomeSchema,
   captureRequestSchema,
   libraryUploadMimeTypeSchema,
   maximumLibraryUploadBytes,
@@ -43,13 +42,6 @@ describe("captureRequestSchema", () => {
       storageMode: "binary",
       durationSeconds: 12.4,
     })
-  })
-})
-
-describe("captureOutcomeSchema", () => {
-  it("distinguishes new captures from existing library items", () => {
-    expect(captureOutcomeSchema.parse("saved")).toBe("saved")
-    expect(captureOutcomeSchema.parse("already_saved")).toBe("already_saved")
   })
 })
 

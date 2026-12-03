@@ -49,6 +49,7 @@ function createItem(
 describe("getFolderPreviews", () => {
   it("collects at most three media previews from a folder and its descendants", () => {
     const previews = getFolderPreviews([folders[0]], folders, [
+      { ...createItem("no-thumbnail", "parent"), thumbnailUrl: undefined },
       createItem("parent-image", "parent"),
       createItem("child-image-one", "child"),
       createItem("child-video", "child", "video"),
@@ -63,21 +64,10 @@ describe("getFolderPreviews", () => {
       "child-video",
     ])
   })
-
-  it("does not use images without thumbnails", () => {
-    const item = createItem("image", "parent")
-    delete item.thumbnailUrl
-
-    expect(
-      getFolderPreviews([folders[0]], folders, [item]).get("parent")
-    ).toEqual([])
-  })
 })
 
 describe("FolderGallery", () => {
   it("moves across and enters the folder tree with arrow keys", () => {
-    const onMoveFolder = vi.fn()
-    const onRemoveFolder = vi.fn()
     const onRenameFolder = vi.fn()
 
     render(
@@ -85,8 +75,8 @@ describe("FolderGallery", () => {
         folders={folders}
         items={[]}
         libraryFolders={folders}
-        onMoveFolder={onMoveFolder}
-        onRemoveFolder={onRemoveFolder}
+        onMoveFolder={vi.fn()}
+        onRemoveFolder={vi.fn()}
         onRenameFolder={onRenameFolder}
       />
     )
