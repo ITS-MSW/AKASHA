@@ -31,7 +31,6 @@ import {
 } from "./use-library-keyboard-shortcuts"
 
 const PRIORITY_IMAGE_COUNT = 2
-const ORIGINAL_PREFETCH_DELAY_MS = 150
 
 type MediaGalleryProps = {
   poolMode?: boolean
@@ -66,6 +65,15 @@ export const MediaGallery = memo(function MediaGallery({
 }: MediaGalleryProps) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null)
 
+  const [failedThumbnails, setFailedThumbnails] = useState<ReadonlySet<string>>(
+    () => new Set()
+  )
+  const markThumbnailFailed = useCallback((url: string) => {
+    setFailedThumbnails((failed) =>
+      failed.has(url) ? failed : new Set(failed).add(url)
+    )
+  }, [])
+
   if (items.length === 0) {
     return (
       <div className="grid min-h-[28rem] place-items-center">
@@ -90,6 +98,12 @@ export const MediaGallery = memo(function MediaGallery({
             isSelected={!poolMode && selectedItemIds.has(item.id)}
             isSelectionMode={isSelectionMode}
             item={item}
+            thumbnailUrl={
+              item.thumbnailUrl && !failedThumbnails.has(item.thumbnailUrl)
+                ? item.thumbnailUrl
+                : undefined
+            }
+            onThumbnailError={markThumbnailFailed}
             key={item.id}
             onMove={onMoveItem}
             onOpen={setActiveIndex}
@@ -102,6 +116,7 @@ export const MediaGallery = memo(function MediaGallery({
       </div>
       <MediaLightbox
         activeIndex={activeIndex}
+        failedThumbnails={failedThumbnails}
         items={items}
         onActiveIndexChange={setActiveIndex}
         onAddToPool={onAddToPool}
@@ -112,6 +127,8 @@ export const MediaGallery = memo(function MediaGallery({
 })
 
 type MediaCardProps = {
+  thumbnailUrl: string | undefined
+  onThumbnailError: (url: string) => void
   inPool: boolean
   onTogglePool?: (itemId: string) => void
   showPoolControls: boolean
@@ -143,18 +160,9 @@ const MediaCard = memo(function MediaCard({
   onRemove,
   onSelectionChange,
   priority,
+  thumbnailUrl,
+  onThumbnailError,
 }: MediaCardProps) {
-  const [hasImageError, setHasImageError] = useState(false)
-  const prefetchTimeout = useRef<number | undefined>(undefined)
-  useEffect(
-    () => () => window.clearTimeout(prefetchTimeout.current),
-    [isSelectionMode, item]
-  )
-
-  function cancelPrefetch() {
-    window.clearTimeout(prefetchTimeout.current)
-  }
-
   const hasIntrinsicSize = Boolean(item.width && item.height)
   const card = (
     <div
@@ -207,10 +215,6 @@ const MediaCard = memo(function MediaCard({
             ? () => onSelectionChange(item.id, !isSelected)
             : () => onOpen(index)
         }
-        onFocus={() => {
-          cancelPrefetch()
-          if (!isSelectionMode) preloadOriginalImage(item)
-        }}
         onKeyDown={(event) => {
           if (
             isSelectionMode ||
@@ -226,29 +230,17 @@ const MediaCard = memo(function MediaCard({
           event.preventDefault()
           onOpenFolder(item.folderId)
         }}
-        onPointerEnter={(event) => {
-          if (
-            isSelectionMode ||
-            item.kind !== "image" ||
-            event.pointerType === "touch"
-          ) {
-            return
-          }
-          cancelPrefetch()
-          prefetchTimeout.current = window.setTimeout(
-            () => preloadOriginalImage(item),
-            ORIGINAL_PREFETCH_DELAY_MS
-          )
-        }}
-        onPointerLeave={cancelPrefetch}
-        onPointerCancel={cancelPrefetch}
-        onPointerDown={cancelPrefetch}
         type="button"
       >
         <span
+          style={
+            item.kind === "image" && hasIntrinsicSize
+              ? { aspectRatio: `${item.width} / ${item.height}` }
+              : undefined
+          }
           className={`relative block w-full overflow-hidden bg-surface-secondary ${item.kind === "video" ? "aspect-video min-h-40" : hasIntrinsicSize ? "" : "aspect-square min-h-40"}`}
         >
-          {item.thumbnailUrl && !hasImageError ? (
+          {thumbnailUrl ? (
             <img
               alt={item.title}
               className={`block w-full ${item.kind === "video" || !hasIntrinsicSize ? "h-full object-cover" : "h-auto"}`}
@@ -256,8 +248,8 @@ const MediaCard = memo(function MediaCard({
               fetchPriority={priority ? "high" : "auto"}
               height={item.height}
               loading={priority ? "eager" : "lazy"}
-              onError={() => setHasImageError(true)}
-              src={item.thumbnailUrl}
+              onError={() => onThumbnailError(thumbnailUrl)}
+              src={thumbnailUrl}
               width={item.width}
             />
           ) : (
@@ -363,6 +355,7 @@ type InspectionState = {
 }
 
 type MediaLightboxProps = {
+  failedThumbnails: ReadonlySet<string>
   onAddToPool?: (itemIds: string[]) => void
   poolItemIds?: ReadonlySet<string>
   activeIndex: number | null
@@ -372,6 +365,7 @@ type MediaLightboxProps = {
 
 function MediaLightbox({
   activeIndex,
+  failedThumbnails,
   items,
   onActiveIndexChange,
   onAddToPool,
@@ -593,6 +587,12 @@ function MediaLightbox({
                 ) : (
                   <ProgressiveImage
                     item={activeItem}
+                    thumbnailUrl={
+                      activeItem.thumbnailUrl &&
+                      !failedThumbnails.has(activeItem.thumbnailUrl)
+                        ? activeItem.thumbnailUrl
+                        : undefined
+                    }
                     scale={scale}
                     inspection={inspection}
                   />
@@ -608,10 +608,12 @@ function MediaLightbox({
 
 function ProgressiveImage({
   item,
+  thumbnailUrl,
   scale,
   inspection,
 }: {
   item: LibraryItem
+  thumbnailUrl: string | undefined
   scale: number
   inspection: RefObject<InspectionState>
 }) {
@@ -697,45 +699,92 @@ function ProgressiveImage({
             : "center",
         }}
       >
-        <PreviewImage item={item} key={item.id} />
+        <PreviewImage
+          item={item}
+          thumbnailUrl={thumbnailUrl}
+          inspecting={isInspecting || scale > 1}
+          key={item.id}
+        />
       </div>
     </div>
   )
 }
 
-function PreviewImage({ item }: { item: LibraryItem }) {
-  const [hasOriginalError, setHasOriginalError] = useState(false)
-  const [hasPreviewError, setHasPreviewError] = useState(false)
+function PreviewImage({
+  item,
+  thumbnailUrl,
+  inspecting,
+}: {
+  item: LibraryItem
+  thumbnailUrl: string | undefined
+  inspecting: boolean
+}) {
   const originalUrl = `/api/media/${encodeURIComponent(item.driveFileId)}`
+  const [previewFailed, setPreviewFailed] = useState(false)
+  const [originalState, setOriginalState] = useState<
+    "loading" | "ready" | "failed"
+  >("loading")
+  const hasPreview = Boolean(
+    thumbnailUrl && thumbnailUrl !== originalUrl && !previewFailed
+  )
+  const showPreview = hasPreview && originalState !== "ready"
+
+  const imageClass =
+    "block h-auto max-h-[calc(100dvh-6rem)] w-auto max-w-[min(100%,100rem)] object-contain [grid-area:1/1]"
+  const imageStyle =
+    item.width && item.height
+      ? {
+          width: `min(${item.width}px, calc((100dvh - 6rem) * ${item.width / item.height}))`,
+        }
+      : undefined
 
   return (
     <>
-      {item.thumbnailUrl && !hasPreviewError ? (
-        <img
-          alt=""
-          className="block h-auto max-h-[calc(100dvh-6rem)] w-auto max-w-[min(100%,100rem)] object-contain [grid-area:1/1]"
-          decoding="async"
-          height={item.height}
-          onError={() => setHasPreviewError(true)}
-          src={item.thumbnailUrl}
-          width={item.width}
-        />
-      ) : (
-        <span className="grid min-h-64 min-w-64 place-items-center text-muted [grid-area:1/1]">
-          <ImageIcon aria-hidden="true" size={48} />
-        </span>
-      )}
-      {!hasOriginalError ? (
+      {showPreview ? (
         <img
           alt={item.title}
-          className="block h-auto max-h-[calc(100dvh-6rem)] w-auto max-w-[min(100%,100rem)] object-contain [grid-area:1/1]"
+          className={imageClass}
           decoding="async"
           fetchPriority="high"
           height={item.height}
-          onError={() => setHasOriginalError(true)}
-          src={originalUrl}
+          onError={() => setPreviewFailed(true)}
+          src={thumbnailUrl}
+          style={imageStyle}
           width={item.width}
         />
+      ) : null}
+      {originalState !== "failed" ? (
+        <img
+          alt={showPreview ? "" : item.title}
+          className={imageClass}
+          decoding="async"
+          fetchPriority={inspecting || !hasPreview ? "high" : "auto"}
+          height={item.height}
+          onError={() => setOriginalState("failed")}
+          onLoad={async ({ currentTarget }) => {
+            if (showPreview) {
+              try {
+                await currentTarget.decode()
+              } catch {
+                setOriginalState("failed")
+                return
+              }
+            }
+            setOriginalState("ready")
+          }}
+          src={originalUrl}
+          style={imageStyle}
+          width={item.width}
+        />
+      ) : null}
+      {!hasPreview && originalState === "failed" ? (
+        <span
+          role="img"
+          aria-label={`Preview unavailable: ${item.title}`}
+          className="grid min-h-64 min-w-64 place-items-center text-muted [grid-area:1/1]"
+        >
+          <ImageIcon aria-hidden="true" size={48} />
+        </span>
       ) : null}
     </>
   )
@@ -758,15 +807,6 @@ function updateZoomOrigin(
     Math.max(0, ((clientY - bounds.top) / bounds.height) * 100)
   )
   element.style.setProperty("--zoom-origin", `${x}% ${y}%`)
-}
-
-function preloadOriginalImage(item: LibraryItem) {
-  if (item.kind !== "image") return
-
-  const image = new Image()
-  image.decoding = "async"
-  image.fetchPriority = "low"
-  image.src = `/api/media/${encodeURIComponent(item.driveFileId)}`
 }
 
 function MediaPlaceholder({ kind }: { kind: LibraryItem["kind"] }) {
