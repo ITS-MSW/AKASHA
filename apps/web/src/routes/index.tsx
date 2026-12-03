@@ -9,6 +9,7 @@ import { BoneSuspense } from "boneyard-js/react"
 import * as z from "zod/mini"
 import english from "zod/v4/locales/en.js"
 
+import { AkashaMark } from "@/components/stillroom/brand"
 import { AuthLanding } from "@/features/auth/auth-landing"
 import { getLibrarySnapshot } from "@/features/library/library.functions"
 import "@/bones/registry"
@@ -93,7 +94,10 @@ function LibraryLoadingFixture() {
       className="h-svh min-h-svh overflow-hidden bg-background"
     >
       <header className="sticky top-0 z-20 flex min-h-[4.5rem] flex-col items-start justify-between gap-4 bg-[color-mix(in_oklch,var(--background)_92%,transparent)] px-[clamp(1rem,2vw,2rem)] py-4 backdrop-blur-md min-[52rem]:flex-row min-[52rem]:items-center">
-        <div className="text-sm font-semibold">Akasha</div>
+        <div className="flex items-center gap-2 text-sm font-semibold">
+          <AkashaMark size={20} />
+          Akasha
+        </div>
         <div className="flex items-center gap-3">
           <div className="flex gap-1 rounded-xl bg-default p-1">
             <span className="h-8 w-14 rounded-lg bg-surface" />

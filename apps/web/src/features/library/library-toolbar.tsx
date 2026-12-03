@@ -11,6 +11,7 @@ import { Breadcrumbs, Button, ToggleButton, Tooltip } from "@heroui/react"
 import { Segment } from "@heroui-pro/react"
 import type { LibraryFolder } from "@akasha/contracts"
 
+import { AkashaMark } from "@/components/stillroom/brand"
 import type { ThemePreference } from "@/features/theme/theme"
 import type { DriveLibrarySnapshot } from "@/server/drive/library.server"
 import { LibraryAccountMenu } from "./library-account-menu"
@@ -61,7 +62,12 @@ export function LibraryToolbar({
     <header className="sticky top-0 z-20 flex min-h-[4.5rem] flex-col items-start justify-between gap-4 bg-[color-mix(in_oklch,var(--background)_92%,transparent)] px-[clamp(1rem,2vw,2rem)] py-4 backdrop-blur-md min-[52rem]:flex-row min-[52rem]:items-center">
       <div className="min-w-0 overflow-hidden">
         <Breadcrumbs aria-label="Current folder">
-          <Breadcrumbs.Item href="/">Akasha</Breadcrumbs.Item>
+          <Breadcrumbs.Item href="/">
+            <span className="inline-flex items-center gap-2">
+              <AkashaMark size={20} />
+              Akasha
+            </span>
+          </Breadcrumbs.Item>
           {folderPath.map((folder) => (
             <Breadcrumbs.Item href={`/?folder=${folder.id}`} key={folder.id}>
               {folder.name}
