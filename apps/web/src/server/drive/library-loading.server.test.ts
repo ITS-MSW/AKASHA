@@ -1,13 +1,35 @@
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { loadDriveLibrary } from "./library.server"
 
-const profile = vi.hoisted(() => vi.fn())
-vi.mock("./drive.server", () => ({
-  FOLDER_MIME_TYPE: "application/vnd.google-apps.folder",
-  createDriveClient: () => ({ about: { get: profile } }),
-  listStillroomLibrary: () =>
-    Promise.resolve({ root: { id: "root" }, files: [] }),
+const { list, profile } = vi.hoisted(() => ({
+  list: vi.fn(),
+  profile: vi.fn(),
 }))
+vi.mock("./drive.server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./drive.server")>()),
+  createDriveClient: () => ({ about: { get: profile }, files: { list } }),
+}))
+
+beforeEach(() => {
+  list.mockReset().mockResolvedValue({
+    data: {
+      files: [
+        {
+          id: "root",
+          name: "Akasha",
+          mimeType: "application/vnd.google-apps.folder",
+          appProperties: { stillroomRole: "root" },
+        },
+        {
+          id: "child",
+          name: "Ideas",
+          mimeType: "application/vnd.google-apps.folder",
+          parents: ["root"],
+        },
+      ],
+    },
+  })
+})
 
 const credentials = {
   accessToken: "test",
@@ -27,6 +49,10 @@ describe("library preview loading", () => {
     )
     const snapshot = await loadDriveLibrary(credentials)
     expect(snapshot.rootFolderId).toBe("root")
+    expect(list).toHaveBeenCalledOnce()
+    expect(snapshot.folders).toEqual([
+      { id: "child", name: "Ideas", parentId: null },
+    ])
     finishProfile()
     expect(await snapshot.user).toMatchObject({ displayName: "Reader" })
   })

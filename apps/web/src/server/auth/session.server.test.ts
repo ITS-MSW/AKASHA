@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-start/server"
 import { H3Event, useSession } from "h3"
 
+import { createRedirectResponse } from "../http/redirect.server"
 import { mayHaveStillroomSession, useStillroomSession } from "./session.server"
 
 const password = "test-session-secret-with-at-least-32-characters"
@@ -65,27 +66,24 @@ describe("Start session compatibility", () => {
     const entry = createServerEntry({
       fetch: async (req) => {
         const session = await useStillroomSession()
-        if (new URL(req.url).pathname === "/logout") {
+        const path = new URL(req.url).pathname
+        if (path === "/logout") {
           await session.clear()
-          return new Response(null, {
-            status: 303,
-            headers: [...getResponseHeaders(), ["Location", "/"]],
-          })
-        }
-        if (new URL(req.url).pathname === "/refresh") {
+        } else if (path === "/refresh") {
           await session.update({ googleAccessToken: "refreshed-test-token" })
           const sameRequest = await useStillroomSession()
           expect(sameRequest.data.googleAccessToken).toBe(
             "refreshed-test-token"
           )
-          return new Response(null, {
-            status: 303,
-            headers: [...getResponseHeaders(), ["Location", "/"]],
+        } else {
+          return Response.json(session.data, {
+            headers: [...getResponseHeaders()],
           })
         }
-        return Response.json(session.data, {
-          headers: [...getResponseHeaders()],
-        })
+        const redirect = createRedirectResponse("/", 303)
+        for (const [name, value] of getResponseHeaders())
+          redirect.headers.append(name, value)
+        return redirect
       },
     })
     const cookie = await legacyCookie()

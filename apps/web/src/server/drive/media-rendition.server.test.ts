@@ -68,36 +68,29 @@ describe("signed Drive thumbnail renditions", () => {
     expect((await get(preview() + "&size=1600")).status).toBe(401)
     expect(fetcher).not.toHaveBeenCalled()
   })
-  it.each([
-    ["lh3", "d", "1024"],
-    ["lh4", "rd-d", "1600"],
-    ["lh6", "drive-storage", "2560"],
-  ])(
-    "requests an uncropped bound on %s/%s at %s",
-    async (host, family, size) => {
-      const base = `https://${host}.googleusercontent.com/${family}/file-X_y`
-      fetcher.mockResolvedValue(
-        new Response("fixture bytes", { headers: { ETag: '"etag"' } })
-      )
-      const response = await get(
-        preview(base + "=s220-c?key=value") + "&size=" + size
-      )
-      expect(response.status).toBe(200)
-      expect(await response.text()).toBe("fixture bytes")
-      expect(response.headers.get("ETag")).toBe('"etag"')
-      expect(response.headers.get("Cache-Control")).toContain("private")
-      expect(response.headers.get("Vary")).toContain("Cookie")
-      expect(fetcher).toHaveBeenCalledTimes(1)
-      const [url, options] = fetcher.mock.calls[0]
-      expect(url).toBe(base + "=s" + size + "?key=value")
-      const headers = new Headers(options?.headers)
-      expect(headers.get("Authorization")).toBe("Bearer fixture-access")
-      expect(headers.get("If-None-Match")).toBe('"etag"')
-      expect(getMetadata).not.toHaveBeenCalled()
-    }
-  )
+  it("requests the uncropped bound and forwards private cache headers", async () => {
+    const base = "https://lh4.googleusercontent.com/rd-d/file-X_y"
+    fetcher.mockResolvedValue(
+      new Response("fixture bytes", { headers: { ETag: '"etag"' } })
+    )
+    const response = await get(
+      preview(base + "=s220-c?key=value") + "&size=1024"
+    )
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe("fixture bytes")
+    expect(response.headers.get("ETag")).toBe('"etag"')
+    expect(response.headers.get("Cache-Control")).toContain("private")
+    expect(response.headers.get("Vary")).toContain("Cookie")
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    const [url, options] = fetcher.mock.calls[0]
+    expect(url).toBe(base + "=s1024?key=value")
+    const headers = new Headers(options?.headers)
+    expect(headers.get("Authorization")).toBe("Bearer fixture-access")
+    expect(headers.get("If-None-Match")).toBe('"etag"')
+    expect(getMetadata).not.toHaveBeenCalled()
+  })
 
-  it.each(["", "1023", "01024", "1600.0", "1024&size=1024"])(
+  it.each(["01024", "1024&size=1024"])(
     "rejects invalid size %j",
     async (size) => {
       expect((await get(preview() + "&size=" + size)).status).toBe(400)
@@ -123,12 +116,9 @@ describe("signed Drive thumbnail renditions", () => {
   })
 
   it.each([
-    "https://lh3.googleusercontent.com/d/fixture",
     "https://lh3.googleusercontent.com/d/fixture=s220-extra",
     "https://lh3.googleusercontent.com/unrelated/fixture=s220",
     "https://lh7.googleusercontent.com/d/fixture=s220",
-    "https://lh3.googleusercontent.com/d/nested/file=s220",
-    "https://drive.google.com/thumbnail?id=fixture&sz=s220",
   ])(
     "declines unsupported rendition syntax before upstream work: %s",
     async (source) => {

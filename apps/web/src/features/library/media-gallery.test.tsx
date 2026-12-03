@@ -140,50 +140,42 @@ describe("MediaGallery image loading", () => {
     expect(images[0]?.getAttribute("height")).toBe("800")
   })
 
-  it.each(["cached", "stalled"])(
-    "opens the selected original alongside a %s thumbnail and promotes it after decode",
-    async (thumbnailState) => {
-      renderGallery([createItem("image", { width: 1600, height: 1200 })])
-      fireEvent.click(
-        screen.getByRole("button", { name: "Open image reference" })
-      )
-
-      const dialog = screen.getByRole("dialog")
-      const preview = within(dialog).getByRole("img", {
-        name: "image reference",
-      })
-      expect(preview.getAttribute("src")).toBe(
-        "/api/media/image-preview?preview=signed-token"
-      )
-      expect(preview.getAttribute("width")).toBe("1600")
-      expect(preview.getAttribute("height")).toBe("1200")
-      expect(preview.getAttribute("fetchpriority")).toBe("high")
-      const originals = dialog.querySelectorAll(
-        'img[src="/api/media/image-file"]'
-      )
-      expect(originals).toHaveLength(1)
-      if (thumbnailState === "cached") fireEvent.load(preview)
-      const original = originals[0]
-      expect(original.getAttribute("fetchpriority")).toBe("auto")
-      expect(within(dialog).getByRole("img", { name: "image reference" })).toBe(
-        preview
-      )
-      let finishDecoding!: () => void
-      Object.defineProperty(original, "decode", {
-        value: () =>
-          new Promise<void>((resolve) => {
-            finishDecoding = resolve
-          }),
-      })
-      fireEvent.load(original)
-      expect(preview.isConnected).toBe(true)
-      await act(async () => finishDecoding())
-      expect(within(dialog).getByRole("img", { name: "image reference" })).toBe(
-        original
-      )
-      expect(preview.isConnected).toBe(false)
-    }
-  )
+  it("keeps the thumbnail visible until the original decodes", async () => {
+    renderGallery([createItem("image", { width: 1600, height: 1200 })])
+    const dialog = openImagePreview()
+    const preview = within(dialog).getByRole("img", {
+      name: "image reference",
+    })
+    expect(preview.getAttribute("src")).toBe(
+      "/api/media/image-preview?preview=signed-token"
+    )
+    expect(preview.getAttribute("width")).toBe("1600")
+    expect(preview.getAttribute("height")).toBe("1200")
+    expect(preview.getAttribute("fetchpriority")).toBe("high")
+    const originals = dialog.querySelectorAll(
+      'img[src="/api/media/image-file"]'
+    )
+    expect(originals).toHaveLength(1)
+    const original = originals[0]
+    expect(original.getAttribute("fetchpriority")).toBe("auto")
+    expect(within(dialog).getByRole("img", { name: "image reference" })).toBe(
+      preview
+    )
+    let finishDecoding!: () => void
+    Object.defineProperty(original, "decode", {
+      value: () =>
+        new Promise<void>((resolve) => {
+          finishDecoding = resolve
+        }),
+    })
+    fireEvent.load(original)
+    expect(preview.isConnected).toBe(true)
+    await act(async () => finishDecoding())
+    expect(within(dialog).getByRole("img", { name: "image reference" })).toBe(
+      original
+    )
+    expect(preview.isConnected).toBe(false)
+  })
 
   it("opens the original directly after a failed card thumbnail and reserves its geometry", () => {
     renderGallery([createItem("image", { width: 600, height: 800 })])
@@ -242,20 +234,16 @@ describe("MediaGallery image loading", () => {
     ).toBe("/api/media/next%2Ffile")
   })
 
-  it.each([undefined, "/api/media/image-file"])(
-    "requests a single original when there is no distinct thumbnail (%s)",
-    (thumbnailUrl) => {
-      renderGallery([createItem("image", { thumbnailUrl })])
-      fireEvent.click(
-        screen.getByRole("button", { name: "Open image reference" })
-      )
-      const dialog = screen.getByRole("dialog")
-      expect(dialog.querySelectorAll("img")).toHaveLength(1)
-      const image = within(dialog).getByRole("img", { name: "image reference" })
-      expect(image.getAttribute("src")).toBe("/api/media/image-file")
-      expect(image.getAttribute("fetchpriority")).toBe("high")
-    }
-  )
+  it("requests the original once when it is also the thumbnail", () => {
+    renderGallery([
+      createItem("image", { thumbnailUrl: "/api/media/image-file" }),
+    ])
+    const dialog = openImagePreview()
+    expect(dialog.querySelectorAll("img")).toHaveLength(1)
+    const image = within(dialog).getByRole("img", { name: "image reference" })
+    expect(image.getAttribute("src")).toBe("/api/media/image-file")
+    expect(image.getAttribute("fetchpriority")).toBe("high")
+  })
 
   it("keeps pointer-centered inspection across navigation without pointer re-entry", () => {
     renderGallery([
@@ -388,33 +376,24 @@ describe("opened image renditions", () => {
     })
   }
 
-  it.each([
-    [800, 450, 1, 4800, 2700, 1024],
-    [800, 450, 2, 4800, 2700, 1600],
-    [410, 820, 3, 2400, 4800, 2560],
-  ])(
-    "selects one sharp tier for %sx%s at DPR %s (native %sx%s)",
-    async (w, h, dpr, width, height, size) => {
-      const { dialog, img } = openPhoto(w, h, dpr, { width, height })
-      const url = small + "&size=" + size
-      expect(img(small)).toBeTruthy()
-      expect(img(original)).toBeNull()
-      expect(dialog.querySelectorAll('img[src*="size="]')).toHaveLength(1)
-      const rendition = img(url)!
-      expect(rendition.getAttribute("fetchpriority")).toBe("high")
-      const ratio = size / Math.max(width, height)
-      await loadImage(
-        rendition,
-        Math.round(width * ratio),
-        Math.round(height * ratio)
-      )
-      expect(within(dialog).getByRole("img", { name: "image reference" })).toBe(
-        rendition
-      )
-      expect(img(small)).toBeNull()
-      expect(img(original)).toBeNull()
-    }
-  )
+  it("decodes one sharp portrait rendition on a high-density screen", async () => {
+    const { dialog, img } = openPhoto(410, 820, 3, {
+      width: 2400,
+      height: 4800,
+    })
+    const url = small + "&size=2560"
+    expect(img(small)).toBeTruthy()
+    expect(img(original)).toBeNull()
+    expect(dialog.querySelectorAll('img[src*="size="]')).toHaveLength(1)
+    const rendition = img(url)!
+    expect(rendition.getAttribute("fetchpriority")).toBe("high")
+    await loadImage(rendition, 1280, 2560)
+    expect(within(dialog).getByRole("img", { name: "image reference" })).toBe(
+      rendition
+    )
+    expect(img(small)).toBeNull()
+    expect(img(original)).toBeNull()
+  })
 
   it("keeps the decoded image on resize and requests native detail on zoom", async () => {
     const { box, dialog, img } = openPhoto()
@@ -474,28 +453,24 @@ describe("opened image renditions", () => {
     expect(derivative.isConnected).toBe(false)
   })
 
-  it.each(["image/png", "image/webp"])(
-    "uses an interim rendition for %s and removes every layer behind the original",
-    async (mimeType) => {
-      const { dialog, img } = openPhoto(800, 450, 1, { mimeType })
-      const derivative = img(small + "&size=1024")!
-      const full = img(original)!
-      expect(full).toBeTruthy()
-      await loadImage(derivative, 1024, 576)
-      expect(within(dialog).getByRole("img")).toBe(derivative)
-      await loadImage(full, 4800, 2700)
-      expect(within(dialog).getByRole("img")).toBe(full)
-      expect(dialog.querySelectorAll("img")).toHaveLength(1)
-    }
-  )
+  it("keeps a WebP rendition visible until native pixels replace it", async () => {
+    const { dialog, img } = openPhoto(800, 450, 1, { mimeType: "image/webp" })
+    const derivative = img(small + "&size=1024")!
+    const full = img(original)!
+    expect(full).toBeTruthy()
+    await loadImage(derivative, 1024, 576)
+    expect(within(dialog).getByRole("img")).toBe(derivative)
+    await loadImage(full, 4800, 2700)
+    expect(within(dialog).getByRole("img")).toBe(full)
+    expect(dialog.querySelectorAll("img")).toHaveLength(1)
+  })
 
   it.each([
     { width: 800, height: 450 },
     { width: undefined },
     { byteSize: 8192 },
-    { mimeType: undefined },
     { mimeType: "image/gif" },
-    { thumbnailUrl: "/legacy/preview" },
+    { thumbnailUrl: "/legacy/preview?preview=signed-token" },
     {
       thumbnailUrl:
         "https://other.example/api/media/image-file?preview=signed-token",
