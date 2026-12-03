@@ -426,3 +426,232 @@ describe("MediaGallery image loading", () => {
     ).toHaveLength(50)
   })
 })
+
+describe("opened image renditions", () => {
+  const small = "/api/media/image-file?preview=signed-token"
+  const original = "/api/media/image-file"
+  const beforeDensity = window.devicePixelRatio
+  afterEach(() => {
+    Object.defineProperty(window, "devicePixelRatio", {
+      configurable: true,
+      value: beforeDensity,
+    })
+  })
+
+  function openPhoto(
+    width = 800,
+    height = 450,
+    dpr = 1,
+    item: Partial<LibraryItem> = {}
+  ) {
+    Object.defineProperty(window, "devicePixelRatio", {
+      configurable: true,
+      value: dpr,
+    })
+    const box = { width, height }
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, 0, box.width, box.height)
+    )
+    renderGallery([
+      createItem("image", {
+        thumbnailUrl: small,
+        width: 4800,
+        height: 2700,
+        ...item,
+      }),
+    ])
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open image reference" })
+    )
+    const dialog = screen.getByRole("dialog")
+    const img = (src: string) =>
+      dialog.querySelector<HTMLImageElement>(`img[src="${src}"]`)
+    return { box, dialog, img }
+  }
+  async function loadImage(
+    img: HTMLImageElement,
+    width: number,
+    height: number
+  ) {
+    Object.defineProperties(img, {
+      naturalWidth: { value: width },
+      naturalHeight: { value: height },
+      decode: { value: () => Promise.resolve() },
+    })
+    await act(async () => {
+      fireEvent.load(img)
+    })
+  }
+
+  it.each([
+    [800, 450, 1, 4800, 2700, 1024],
+    [800, 450, 2, 4800, 2700, 1600],
+    [410, 820, 3, 2400, 4800, 2560],
+  ])(
+    "selects one sharp tier for %sx%s at DPR %s (native %sx%s)",
+    async (w, h, dpr, width, height, size) => {
+      const { dialog, img } = openPhoto(w, h, dpr, { width, height })
+      const url = small + "&size=" + size
+      expect(img(small)).toBeTruthy()
+      expect(img(original)).toBeNull()
+      expect(dialog.querySelectorAll('img[src*="size="]')).toHaveLength(1)
+      const rendition = img(url)!
+      expect(rendition.getAttribute("fetchpriority")).toBe("high")
+      const ratio = size / Math.max(width, height)
+      await loadImage(
+        rendition,
+        Math.round(width * ratio),
+        Math.round(height * ratio)
+      )
+      expect(within(dialog).getByRole("img", { name: "image reference" })).toBe(
+        rendition
+      )
+      expect(img(small)).toBeNull()
+      expect(img(original)).toBeNull()
+    }
+  )
+
+  it("keeps the decoded image on resize and requests native detail on zoom", async () => {
+    const { box, dialog, img } = openPhoto()
+    const first = img(small + "&size=1024")!
+    await loadImage(first, 1024, 576)
+    box.width = 1040
+    box.height = 585
+    fireEvent(window, new Event("resize"))
+    const second = img(small + "&size=1600")!
+    expect(within(dialog).getByRole("img")).toBe(first)
+    await loadImage(second, 1600, 900)
+    expect(img(original)).toBeNull()
+    Object.defineProperty(window, "devicePixelRatio", { value: 2 })
+    fireEvent(window, new Event("resize"))
+    expect(img(small + "&size=2560")).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole("button", { name: "Zoom in" }))
+    const full = img(original)!
+    expect(full.getAttribute("fetchpriority")).toBe("high")
+    expect(within(dialog).getByRole("img")).toBe(second)
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reset zoom" }))
+    await loadImage(full, 4800, 2700)
+    expect(dialog.querySelectorAll("img")).toHaveLength(1)
+    expect(within(dialog).getByRole("img")).toBe(full)
+  })
+
+  it.each(["error", "insufficient pixels", "cropped"])(
+    "falls back to the original on a derivative %s",
+    async (reason) => {
+      const { img } = openPhoto()
+      const derivative = img(small + "&size=1024")!
+      if (reason === "error") fireEvent.error(derivative)
+      else
+        await loadImage(
+          derivative,
+          reason === "cropped" ? 1024 : 320,
+          reason === "cropped" ? 1024 : 180
+        )
+      expect(img(original)).toBeTruthy()
+      expect(img(small)).toBeTruthy()
+      expect(derivative.isConnected).toBe(false)
+    }
+  )
+
+  it("lets a slow rendition become visible while the timeout fallback is still downloading", async () => {
+    vi.useFakeTimers()
+    const { dialog, img } = openPhoto()
+    const derivative = img(small + "&size=1024")!
+    expect(img(original)).toBeNull()
+    act(() => vi.advanceTimersByTime(1200))
+    const full = img(original)!
+    expect(full).toBeTruthy()
+    expect(derivative.isConnected).toBe(true)
+    await loadImage(derivative, 1024, 576)
+    expect(within(dialog).getByRole("img")).toBe(derivative)
+    await loadImage(full, 4800, 2700)
+    expect(within(dialog).getByRole("img")).toBe(full)
+    expect(derivative.isConnected).toBe(false)
+  })
+
+  it.each(["image/png", "image/webp"])(
+    "uses an interim rendition for %s and removes every layer behind the original",
+    async (mimeType) => {
+      const { dialog, img } = openPhoto(800, 450, 1, { mimeType })
+      const derivative = img(small + "&size=1024")!
+      const full = img(original)!
+      expect(full).toBeTruthy()
+      await loadImage(derivative, 1024, 576)
+      expect(within(dialog).getByRole("img")).toBe(derivative)
+      await loadImage(full, 4800, 2700)
+      expect(within(dialog).getByRole("img")).toBe(full)
+      expect(dialog.querySelectorAll("img")).toHaveLength(1)
+    }
+  )
+
+  it.each([
+    { width: 800, height: 450 },
+    { width: undefined },
+    { byteSize: 8192 },
+    { mimeType: undefined },
+    { mimeType: "image/gif" },
+    { thumbnailUrl: "/legacy/preview" },
+    {
+      thumbnailUrl:
+        "https://other.example/api/media/image-file?preview=signed-token",
+    },
+  ])("uses the original directly for an ineligible source %j", (overrides) => {
+    const { dialog, img } = openPhoto(640, 360, 1, overrides)
+    expect(img(original)).toBeTruthy()
+    expect(dialog.querySelector('img[src*="size="]')).toBeNull()
+  })
+
+  it("resets button zoom before choosing the next item's rendition", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 800, 450)
+    )
+    renderGallery(
+      ["first", "second"].map((id) =>
+        createItem("image", {
+          id,
+          title: id,
+          driveFileId: id,
+          width: 4800,
+          height: 2700,
+          thumbnailUrl: `/api/media/${id}?preview=signed`,
+        })
+      )
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Open first" }))
+    const dialog = screen.getByRole("dialog")
+    fireEvent.click(within(dialog).getByRole("button", { name: "Zoom in" }))
+    expect(dialog.querySelector('img[src="/api/media/first"]')).toBeTruthy()
+    fireEvent.keyDown(window, { key: "ArrowRight" })
+    expect(
+      dialog.querySelector(
+        'img[src="/api/media/second?preview=signed&size=1024"]'
+      )
+    ).toBeTruthy()
+    expect(dialog.querySelector('img[src="/api/media/second"]')).toBeNull()
+  })
+
+  it("requests native detail if resize outgrows the actual pixels within the same tier", async () => {
+    const { box, img } = openPhoto()
+    await loadImage(img(small + "&size=1024")!, 832, 468)
+    expect(img(original)).toBeNull()
+    box.width = 960
+    box.height = 540
+    fireEvent(window, new Event("resize"))
+    expect(img(original)).toBeTruthy()
+  })
+
+  it("keeps native pixels if the original decodes before the rendition", async () => {
+    const { dialog, img } = openPhoto(800, 450, 1, { mimeType: "image/png" })
+    const rendition = img(small + "&size=1024")!
+    const full = img(original)!
+    await loadImage(full, 4800, 2700)
+    expect(rendition.isConnected).toBe(false)
+    expect(within(dialog).getByRole("img")).toBe(full)
+  })
+
+  it("uses the original when the screen exceeds the largest tier", () => {
+    const { dialog, img } = openPhoto(1440, 810, 2)
+    expect(img(original)).toBeTruthy()
+    expect(dialog.querySelector('img[src*="size="]')).toBeNull()
+  })
+})

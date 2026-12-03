@@ -25,6 +25,7 @@ import { ContextMenu } from "@heroui-pro/react"
 import type { RefObject } from "react"
 import type { LibraryItem } from "@akasha/contracts"
 
+import { LightboxImage } from "./lightbox-image"
 import {
   isEditingTarget,
   shouldSkipKeyboardEvent,
@@ -383,9 +384,13 @@ function MediaLightbox({
   const canGoBack = activeIndex !== null && activeIndex > 0
   const canGoForward = activeIndex !== null && activeIndex < items.length - 1
 
-  useEffect(() => {
-    setScale(1)
-  }, [activeIndex])
+  const navigate = useCallback(
+    (index: number | null) => {
+      setScale(1)
+      onActiveIndexChange(index)
+    },
+    [onActiveIndexChange]
+  )
 
   useEffect(() => {
     if (activeIndex === null) {
@@ -425,11 +430,11 @@ function MediaLightbox({
       if (event.target instanceof HTMLVideoElement) return
       if (event.key === "ArrowLeft" && currentIndex > 0) {
         event.preventDefault()
-        onActiveIndexChange(currentIndex - 1)
+        navigate(currentIndex - 1)
       }
       if (event.key === "ArrowRight" && currentIndex < items.length - 1) {
         event.preventDefault()
-        onActiveIndexChange(currentIndex + 1)
+        navigate(currentIndex + 1)
       }
     }
 
@@ -445,7 +450,7 @@ function MediaLightbox({
     activeIndex,
     currentIndex,
     items.length,
-    onActiveIndexChange,
+    navigate,
     activeItem,
     onAddToPool,
     inPool,
@@ -455,7 +460,7 @@ function MediaLightbox({
     <Modal.Backdrop
       isOpen={activeItem !== null}
       onOpenChange={(open) => {
-        if (!open) onActiveIndexChange(null)
+        if (!open) navigate(null)
       }}
     >
       <Modal.Container size="full">
@@ -472,9 +477,7 @@ function MediaLightbox({
                   isDisabled={!canGoBack}
                   isIconOnly
                   variant="tertiary"
-                  onPress={() =>
-                    onActiveIndexChange(Math.max(0, currentIndex - 1))
-                  }
+                  onPress={() => navigate(Math.max(0, currentIndex - 1))}
                 >
                   <ArrowLeftIcon aria-hidden="true" />
                 </Button>
@@ -532,9 +535,7 @@ function MediaLightbox({
                   isIconOnly
                   variant="tertiary"
                   onPress={() =>
-                    onActiveIndexChange(
-                      Math.min(items.length - 1, currentIndex + 1)
-                    )
+                    navigate(Math.min(items.length - 1, currentIndex + 1))
                   }
                 >
                   <ArrowRightIcon aria-hidden="true" />
@@ -681,6 +682,14 @@ function ProgressiveImage({
   return (
     <div
       className="grid max-w-full min-w-0 place-items-center"
+      style={
+        item.width && item.height
+          ? {
+              width: `min(100%, 100rem, ${item.width}px, calc((100dvh - 6rem) * ${item.width / item.height}))`,
+              aspectRatio: `${item.width} / ${item.height}`,
+            }
+          : undefined
+      }
       ref={zoomFrame}
       onPointerEnter={trackPointer}
       onPointerMove={trackPointer}
@@ -693,13 +702,16 @@ function ProgressiveImage({
         className={`grid place-items-center transition-transform motion-reduce:transition-none ${isInspecting ? "cursor-zoom-in" : ""}`}
         ref={zoomContent}
         style={{
+          width: item.width && item.height ? "100%" : undefined,
+          minWidth: 0,
           transform: `scale(${isInspecting ? Math.max(2, scale) : scale})`,
           transformOrigin: isInspecting
             ? "var(--zoom-origin, center)"
             : "center",
         }}
       >
-        <PreviewImage
+        <LightboxImage
+          frame={zoomFrame}
           item={item}
           thumbnailUrl={thumbnailUrl}
           inspecting={isInspecting || scale > 1}
@@ -707,86 +719,6 @@ function ProgressiveImage({
         />
       </div>
     </div>
-  )
-}
-
-function PreviewImage({
-  item,
-  thumbnailUrl,
-  inspecting,
-}: {
-  item: LibraryItem
-  thumbnailUrl: string | undefined
-  inspecting: boolean
-}) {
-  const originalUrl = `/api/media/${encodeURIComponent(item.driveFileId)}`
-  const [previewFailed, setPreviewFailed] = useState(false)
-  const [originalState, setOriginalState] = useState<
-    "loading" | "ready" | "failed"
-  >("loading")
-  const hasPreview = Boolean(
-    thumbnailUrl && thumbnailUrl !== originalUrl && !previewFailed
-  )
-  const showPreview = hasPreview && originalState !== "ready"
-
-  const imageClass =
-    "block h-auto max-h-[calc(100dvh-6rem)] w-auto max-w-[min(100%,100rem)] object-contain [grid-area:1/1]"
-  const imageStyle =
-    item.width && item.height
-      ? {
-          width: `min(${item.width}px, calc((100dvh - 6rem) * ${item.width / item.height}))`,
-        }
-      : undefined
-
-  return (
-    <>
-      {showPreview ? (
-        <img
-          alt={item.title}
-          className={imageClass}
-          decoding="async"
-          fetchPriority="high"
-          height={item.height}
-          onError={() => setPreviewFailed(true)}
-          src={thumbnailUrl}
-          style={imageStyle}
-          width={item.width}
-        />
-      ) : null}
-      {originalState !== "failed" ? (
-        <img
-          alt={showPreview ? "" : item.title}
-          className={imageClass}
-          decoding="async"
-          fetchPriority={inspecting || !hasPreview ? "high" : "auto"}
-          height={item.height}
-          onError={() => setOriginalState("failed")}
-          onLoad={async ({ currentTarget }) => {
-            if (showPreview) {
-              try {
-                await currentTarget.decode()
-              } catch {
-                setOriginalState("failed")
-                return
-              }
-            }
-            setOriginalState("ready")
-          }}
-          src={originalUrl}
-          style={imageStyle}
-          width={item.width}
-        />
-      ) : null}
-      {!hasPreview && originalState === "failed" ? (
-        <span
-          role="img"
-          aria-label={`Preview unavailable: ${item.title}`}
-          className="grid min-h-64 min-w-64 place-items-center text-muted [grid-area:1/1]"
-        >
-          <ImageIcon aria-hidden="true" size={48} />
-        </span>
-      ) : null}
-    </>
   )
 }
 
