@@ -39,10 +39,10 @@ function createItem(
   }
 }
 
-function renderGallery(items: LibraryItem[]) {
+function renderGallery(items: LibraryItem[], isSelectionMode = false) {
   render(
     <MediaGallery
-      isSelectionMode={false}
+      isSelectionMode={isSelectionMode}
       items={items}
       onMoveItem={vi.fn()}
       onOpenFolder={vi.fn()}
@@ -375,6 +375,136 @@ describe("opened image renditions", () => {
       fireEvent.load(img)
     })
   }
+
+  function warmable(id: string) {
+    return createItem("image", {
+      id,
+      title: id,
+      driveFileId: id,
+      width: 4800,
+      height: 2700,
+      thumbnailUrl: `/api/media/${id}?preview=signed-token`,
+    })
+  }
+
+  function observeWarms(width = 1100, height = 619) {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, width, height)
+    )
+    const images: HTMLImageElement[] = []
+    vi.spyOn(window, "Image").mockImplementation(function () {
+      const image = document.createElement("img")
+      images.push(image)
+      return image
+    })
+    return images
+  }
+
+  it("warms the opened URL after dwell and only the next URL after sharp decode", async () => {
+    vi.useFakeTimers()
+    const warms = observeWarms()
+    const items = ["dwell", "adjacent", "last"].map(warmable)
+    renderGallery(items)
+    const card = (id: string) =>
+      screen.getByRole("button", { name: "Open " + id })
+    fireEvent.pointerEnter(card("last"), { pointerType: "mouse" })
+    vi.advanceTimersByTime(50)
+    fireEvent.pointerLeave(card("last"))
+    vi.advanceTimersByTime(200)
+    expect(warms).toHaveLength(0)
+    fireEvent.pointerEnter(card("dwell"), { pointerType: "mouse" })
+    vi.advanceTimersByTime(200)
+    expect(warms).toHaveLength(1)
+    expect(warms[0].fetchPriority).toBe("low")
+    fireEvent.click(card("dwell"))
+    const dialog = screen.getByRole("dialog")
+    const sharp = () =>
+      dialog.querySelector<HTMLImageElement>('img[src*="size="]')!
+    expect(sharp().src).toBe(warms[0].src)
+    expect(sharp().src).toContain("size=1600")
+    expect(sharp().getAttribute("fetchpriority")).toBe("high")
+    await loadImage(sharp(), 1600, 900)
+    // Hold the speculative load event: a second speculative transfer must wait.
+    expect(warms).toHaveLength(1)
+    fireEvent.load(warms[0])
+    expect(warms).toHaveLength(2)
+    expect(warms[1].src).toContain(
+      "/api/media/adjacent?preview=signed-token&size=1600"
+    )
+    fireEvent.load(warms[1])
+    fireEvent.keyDown(window, { key: "ArrowRight" })
+    expect(sharp().src).toBe(warms[1].src)
+    fireEvent.keyDown(window, { key: "ArrowLeft" })
+    await loadImage(sharp(), 1600, 900)
+    expect(warms).toHaveLength(2)
+  })
+
+  it("warms on keyboard focus and immediate primary touch, keeping only live intent", () => {
+    vi.useFakeTimers()
+    const warms = observeWarms()
+    const items = ["keyboard", "abandoned", "touch"].map(warmable)
+    renderGallery(items)
+    const [first, second, third] = screen.getAllByRole("button", {
+      name: /^Open /,
+    })
+    act(() => first.focus())
+    vi.advanceTimersByTime(200)
+    expect(warms).toHaveLength(1)
+    expect(warms[0].src).toContain("/keyboard?preview=")
+    fireEvent.pointerEnter(second, { pointerType: "mouse" })
+    vi.advanceTimersByTime(200)
+    expect(warms).toHaveLength(1)
+    fireEvent.pointerLeave(second)
+    fireEvent.load(warms[0])
+    expect(warms).toHaveLength(1)
+    fireEvent.pointerDown(third, {
+      pointerType: "touch",
+      button: 0,
+      isPrimary: true,
+    })
+    expect(warms).toHaveLength(2)
+    expect(warms[1].src).toContain("/touch?preview=signed-token&size=1600")
+    fireEvent.load(warms[1])
+  })
+
+  it("skips selection, data saver, slow connections, unsafe URLs and native-only images", () => {
+    const warms = observeWarms()
+    const item = warmable("restricted")
+    function touch(name: string) {
+      fireEvent.pointerDown(screen.getByRole("button", { name }), {
+        pointerType: "touch",
+        button: 0,
+        isPrimary: true,
+      })
+    }
+    renderGallery([item], true)
+    touch("Select restricted")
+    cleanup()
+    renderGallery([
+      item,
+      {
+        ...warmable("external"),
+        thumbnailUrl: "https://other.example/api/media/external?preview=token",
+      },
+      { ...warmable("small"), byteSize: 1000 },
+    ])
+    touch("Open external")
+    touch("Open small")
+    const connection = { saveData: true, effectiveType: "4g" }
+    Object.defineProperty(navigator, "connection", {
+      value: connection,
+      configurable: true,
+    })
+    try {
+      touch("Open restricted")
+      connection.saveData = false
+      connection.effectiveType = "3g"
+      touch("Open restricted")
+      expect(warms).toHaveLength(0)
+    } finally {
+      Reflect.deleteProperty(navigator, "connection")
+    }
+  })
 
   it("decodes one sharp portrait rendition on a high-density screen", async () => {
     const { dialog, img } = openPhoto(410, 820, 3, {
