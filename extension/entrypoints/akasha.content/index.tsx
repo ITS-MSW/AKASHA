@@ -32,7 +32,6 @@ export default defineContentScript({
     let preparing = false
     let hoveredVideo: HTMLVideoElement | null = null
     let actionRoot: ReturnType<typeof createRoot> | undefined
-    let actionPosition = { left: 0, top: 0 }
     const action = await createShadowRootUi(ctx, {
       name: "akasha-video-action",
       position: "overlay",
@@ -48,8 +47,8 @@ export default defineContentScript({
         actionRoot = undefined
       },
     })
-    function renderAction(video: HTMLVideoElement) {
-      actionPosition = getMediaActionPosition(video.getBoundingClientRect(), {
+    function renderAction(video: HTMLVideoElement, rect = video.getBoundingClientRect()) {
+      const actionPosition = getMediaActionPosition(rect, {
         actionHeight: 32,
         actionWidth: 64,
         inset: 8,
@@ -118,7 +117,7 @@ export default defineContentScript({
         rect.left < innerWidth &&
         !ui.mounted
       )
-        renderAction(hoveredVideo)
+        renderAction(hoveredVideo, rect)
       else action.remove()
     }
     document.addEventListener("pointermove", trackVideo, { passive: true, capture: true })

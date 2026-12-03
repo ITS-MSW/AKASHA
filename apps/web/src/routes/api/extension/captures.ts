@@ -2,59 +2,53 @@ import { captureRequestSchema } from "@akasha/contracts"
 import { createFileRoute } from "@tanstack/react-router"
 
 import {
-  createExtensionApiHeaders,
-  resolveExtensionGoogleCredentials,
-  setExtensionCredentialHeader,
+  parseJsonBody,
+  readRequestBody,
+} from "@/server/http/request-body.server"
+import {
+  authenticateExtensionRequest,
+  extensionPreflight,
 } from "@/server/auth/extension-auth.server"
-import type { GoogleTokenCredentials } from "@/server/auth/google-oauth.server"
-import { assertLibraryUploadDestination } from "@/server/drive/library-upload.server"
+import {
+  assertLibraryUploadDestination,
+  LibraryUploadDestinationError,
+} from "@/server/drive/library-upload.server"
 import { CaptureSourceError, saveCapture } from "@/server/drive/drive.server"
 
 export const Route = createFileRoute("/api/extension/captures")({
   server: {
     handlers: {
-      OPTIONS: ({ request }) =>
-        new Response(null, {
-          headers: createExtensionApiHeaders(request),
-          status: 204,
-        }),
+      OPTIONS: extensionPreflight,
       POST: async ({ request }) => {
-        const headers = createExtensionApiHeaders(request)
         const authenticationStartedAt = performance.now()
-        let credentials: GoogleTokenCredentials
-
-        try {
-          credentials = await resolveExtensionGoogleCredentials(request)
-          setExtensionCredentialHeader(headers, credentials)
-        } catch (error) {
-          return Response.json(
-            {
-              error:
-                error instanceof Error
-                  ? error.message
-                  : "Akasha authorization is required.",
-            },
-            { headers, status: 401 }
-          )
-        }
+        const auth = await authenticateExtensionRequest(request)
+        if (auth instanceof Response) return auth
+        const { credentials, headers } = auth
         const authenticationMs = performance.now() - authenticationStartedAt
 
-        const requestInput = await parseCaptureRequest(request)
-        const captureResult = captureRequestSchema.safeParse(
-          requestInput?.capture
-        )
+        if (
+          request.headers.get("Content-Type")?.startsWith("multipart/form-data")
+        ) {
+          return Response.json(
+            { error: "Send a downloadable media URL." },
+            { headers, status: 422 }
+          )
+        }
 
+        const bytes = await readRequestBody(request, 128 * 1024)
+        if (!bytes) {
+          return Response.json(
+            { error: "Capture metadata is too large." },
+            { headers, status: 413 }
+          )
+        }
+        const captureResult = captureRequestSchema.safeParse(
+          parseJsonBody(bytes)
+        )
         if (!captureResult.success) {
           return Response.json(
             { error: "Akasha received an invalid capture." },
             { headers, status: 400 }
-          )
-        }
-
-        if (requestInput?.media) {
-          return Response.json(
-            { error: "Send a downloadable media URL." },
-            { headers, status: 422 }
           )
         }
 
@@ -87,7 +81,8 @@ export const Route = createFileRoute("/api/extension/captures")({
           return Response.json(
             {
               error:
-                error instanceof Error
+                error instanceof CaptureSourceError ||
+                error instanceof LibraryUploadDestinationError
                   ? error.message
                   : "Akasha could not save this item.",
             },
@@ -98,27 +93,6 @@ export const Route = createFileRoute("/api/extension/captures")({
     },
   },
 })
-
-async function parseCaptureRequest(request: Request) {
-  if (!request.headers.get("Content-Type")?.startsWith("multipart/form-data")) {
-    return { capture: await request.json().catch(() => null) }
-  }
-
-  const form = await request.formData().catch(() => null)
-  const captureJson = form?.get("capture")
-  const media = form?.get("media")
-
-  if (typeof captureJson !== "string" || !(media instanceof File)) return null
-
-  try {
-    return {
-      capture: JSON.parse(captureJson) as unknown,
-      media,
-    }
-  } catch {
-    return null
-  }
-}
 
 function createCaptureServerTiming(
   authenticationMs: number,
@@ -139,7 +113,11 @@ function createCaptureServerTiming(
 }
 
 function getCaptureErrorStatus(error: unknown) {
-  if (error instanceof CaptureSourceError) return 422
+  if (
+    error instanceof CaptureSourceError ||
+    error instanceof LibraryUploadDestinationError
+  )
+    return 422
 
   if (typeof error === "object" && error && "code" in error) {
     const code = Number(error.code)

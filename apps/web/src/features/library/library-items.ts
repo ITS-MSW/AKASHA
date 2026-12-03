@@ -9,49 +9,33 @@ type FilterLibraryItemsOptions = {
   sortOrder: LibrarySortOrder
 }
 
-const itemComparators: Record<
-  LibrarySortOrder,
-  (left: LibraryItem, right: LibraryItem) => number
-> = {
-  newest: compareNewest,
-  oldest: compareOldest,
-  title: compareTitles,
-}
+const titleCollator = new Intl.Collator(undefined, { sensitivity: "base" })
 
 export function filterLibraryItems(
   items: LibraryItem[],
   options: FilterLibraryItemsOptions
 ) {
-  return [...items]
-    .filter((item) => isItemInScope(item, options))
-    .filter((item) => matchesMediaFilter(item, options.mediaFilter))
-    .sort(itemComparators[options.sortOrder])
-}
+  const { mediaFilter, rootFolderId, selectedFolderId, sortOrder } = options
+  const allFolders = selectedFolderId === rootFolderId
+  const visible = items.filter(
+    (item) =>
+      (allFolders || item.folderId === selectedFolderId) &&
+      (mediaFilter === "all" || item.kind === mediaFilter)
+  )
 
-function isItemInScope(item: LibraryItem, options: FilterLibraryItemsOptions) {
-  if (options.selectedFolderId === options.rootFolderId) return true
-  return item.folderId === options.selectedFolderId
-}
+  if (visible.length < 2) return visible
+  if (sortOrder === "title") return visible.sort(compareTitles)
 
-function matchesMediaFilter(
-  item: LibraryItem,
-  mediaFilter: FilterLibraryItemsOptions["mediaFilter"]
-) {
-  return mediaFilter === "all" || item.kind === mediaFilter
-}
-
-function compareNewest(left: LibraryItem, right: LibraryItem) {
-  const difference = Date.parse(right.capturedAt) - Date.parse(left.capturedAt)
-  return difference === 0 ? compareTitles(left, right) : difference
-}
-
-function compareOldest(left: LibraryItem, right: LibraryItem) {
-  const difference = Date.parse(left.capturedAt) - Date.parse(right.capturedAt)
-  return difference === 0 ? compareTitles(left, right) : difference
+  const direction = sortOrder === "newest" ? -1 : 1
+  return visible
+    .map((item) => ({ item, timestamp: Date.parse(item.capturedAt) }))
+    .sort((left, right) => {
+      const difference = (left.timestamp - right.timestamp) * direction
+      return difference === 0 ? compareTitles(left.item, right.item) : difference
+    })
+    .map(({ item }) => item)
 }
 
 function compareTitles(left: LibraryItem, right: LibraryItem) {
-  return left.title.localeCompare(right.title, undefined, {
-    sensitivity: "base",
-  })
+  return titleCollator.compare(left.title, right.title)
 }

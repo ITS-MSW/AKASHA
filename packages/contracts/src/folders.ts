@@ -30,12 +30,12 @@ export function getFolderPath(folders: LibraryFolder[], folderId: string): Libra
   let currentFolder = foldersById.get(folderId)
 
   while (currentFolder && !visitedFolderIds.has(currentFolder.id)) {
-    path.unshift(currentFolder)
+    path.push(currentFolder)
     visitedFolderIds.add(currentFolder.id)
     currentFolder = currentFolder.parentId ? foldersById.get(currentFolder.parentId) : undefined
   }
 
-  return path
+  return path.reverse()
 }
 
 export function getFolderDescendantIds(folders: LibraryFolder[], folderId: string) {
@@ -52,13 +52,12 @@ export function getFolderDescendantIds(folders: LibraryFolder[], folderId: strin
   const pending = [...(childrenByParent.get(folderId) ?? [])]
   const visited = new Set([folderId])
 
-  while (pending.length > 0) {
-    const descendantId = pending.shift()
+  for (const descendantId of pending) {
     if (!descendantId || visited.has(descendantId)) continue
 
     visited.add(descendantId)
     descendants.add(descendantId)
-    pending.push(...(childrenByParent.get(descendantId) ?? []))
+    for (const childId of childrenByParent.get(descendantId) ?? []) pending.push(childId)
   }
 
   return descendants

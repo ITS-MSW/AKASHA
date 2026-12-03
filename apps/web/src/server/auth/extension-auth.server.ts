@@ -45,25 +45,34 @@ export function requireExtensionGoogleCredentials(request: Request) {
   return readExtensionCredential(authorization.slice("Bearer ".length))
 }
 
-export async function resolveExtensionGoogleCredentials(request: Request) {
-  const credentials = requireExtensionGoogleCredentials(request)
-  const activeToken = await getGoogleAccessToken(credentials)
-
-  if (!activeToken) {
-    throw new Error("Akasha authorization is invalid or expired.")
+export async function authenticateExtensionRequest(request: Request) {
+  const headers = createExtensionApiHeaders(request)
+  try {
+    const credential = requireExtensionGoogleCredentials(request)
+    const activeToken = await getGoogleAccessToken(credential)
+    if (activeToken) {
+      const credentials = {
+        ...activeToken,
+        refreshToken: credential.refreshToken,
+      }
+      headers.set("X-Akasha-Credential", issueExtensionCredential(credentials))
+      return { credentials, headers }
+    }
+  } catch {
+    // Token and upstream OAuth errors share one public response.
   }
 
-  return {
-    ...activeToken,
-    refreshToken: credentials.refreshToken,
-  }
+  return Response.json(
+    { error: "Akasha authorization is invalid or expired." },
+    { headers, status: 401 }
+  )
 }
 
-export function setExtensionCredentialHeader(
-  headers: Headers,
-  credentials: GoogleTokenCredentials
-) {
-  headers.set("X-Akasha-Credential", issueExtensionCredential(credentials))
+export function extensionPreflight({ request }: { request: Request }) {
+  return new Response(null, {
+    headers: createExtensionApiHeaders(request),
+    status: 204,
+  })
 }
 
 export function createExtensionApiHeaders(request: Request) {

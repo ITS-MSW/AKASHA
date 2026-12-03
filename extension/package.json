@@ -17,22 +17,22 @@
   },
   "dependencies": {
     "@akasha/contracts": "workspace:*",
-    "@heroui/react": "3.2.4",
-    "@heroui/styles": "3.2.4",
+    "@heroui/react": "3.2.8",
+    "@heroui/styles": "3.2.8",
     "@phosphor-icons/react": "^2.1.10",
     "@react-stately/flags": "^3.2.1",
-    "react": "^19.2.6",
-    "react-dom": "^19.2.6"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "4.3.3",
-    "@types/react": "^19.2.14",
-    "@types/react-dom": "^19.2.3",
-    "@wxt-dev/module-react": "^1.1.5",
-    "tailwindcss": "4.3.3",
-    "typescript": "^5.9.3",
-    "vitest": "^4.1.10",
-    "web-ext": "^10.5.0",
-    "wxt": "^0.21.4"
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@wxt-dev/module-react": "^1.2.2",
+    "tailwindcss": "4.3.5",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "web-ext": "^10.8.0",
+    "wxt": "^0.21.5"
   }
 }

@@ -84,10 +84,7 @@ export function buildReachableFolders(
   ]
   const visited = new Set([rootFolderId])
 
-  while (pending.length > 0) {
-    const current = pending.shift()
-    if (!current) break
-
+  for (const current of pending) {
     for (const folder of childrenByParent.get(current.driveFolderId) ?? []) {
       if (!folder.id || !folder.name || visited.has(folder.id)) continue
 

@@ -1,10 +1,16 @@
 @import "tailwindcss";
 @import "@heroui/styles";
-@import "@heroui-pro/react/css";
+@import "@heroui-pro/react/css/components/action-bar.css" layer(components);
+@import "@heroui-pro/react/css/components/command.css" layer(components);
+@import "@heroui-pro/react/css/components/context-menu.css" layer(components);
+@import "@heroui-pro/react/css/components/drop-zone.css" layer(components);
+@import "@heroui-pro/react/css/components/empty-state.css" layer(components);
+@import "@heroui-pro/react/css/components/hover-card.css" layer(components);
+@import "@heroui-pro/react/css/components/segment.css" layer(components);
 @import "@fontsource-variable/manrope";
 @import "@fontsource-variable/oxanium";
 
-@theme inline {
+@theme inline static {
   --font-sans: "Manrope Variable", sans-serif;
   --font-heading: "Oxanium Variable", sans-serif;
   --color-background: var(--background);

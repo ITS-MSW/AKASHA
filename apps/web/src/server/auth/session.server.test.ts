@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-start/server"
 import { H3Event, useSession } from "h3"
 
-import { useStillroomSession } from "./session.server"
+import { mayHaveStillroomSession, useStillroomSession } from "./session.server"
 
 const password = "test-session-secret-with-at-least-32-characters"
 const maxAge = 90 * 24 * 60 * 60
@@ -35,6 +35,30 @@ afterEach(() => {
 })
 
 describe("Start session compatibility", () => {
+  it("skips session creation for a fresh visit and recognizes every supported session source", async () => {
+    vi.stubEnv("SESSION_SECRET", password)
+    const entry = createServerEntry({
+      fetch: async (req) => {
+        if (new URL(req.url).pathname === "/start") await useStillroomSession()
+        return Response.json(mayHaveStillroomSession(), {
+          headers: [...getResponseHeaders()],
+        })
+      },
+    })
+    const url = "https://akasha.example/"
+    const fresh = await entry.fetch(new Request(url))
+    expect(await fresh.json()).toBe(false)
+    expect(fresh.headers.getSetCookie()).toHaveLength(0)
+    const cookie = await entry.fetch(request(await legacyCookie()))
+    expect(await cookie.json()).toBe(true)
+    const header = await entry.fetch(
+      new Request(url, { headers: { "x-stillroom-session-session": "test" } })
+    )
+    expect(await header.json()).toBe(true)
+    const started = await entry.fetch(new Request(url + "start"))
+    expect(await started.json()).toBe(true)
+  })
+
   it("restores existing chunked cookies, saves before redirects, and clears on logout", async () => {
     vi.stubEnv("SESSION_SECRET", password)
     vi.stubEnv("NODE_ENV", "production")

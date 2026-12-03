@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest"
 import {
   createDriveMediaRequestHeaders,
   createMediaProxyResponse,
-  createThumbnailProxyResponse,
 } from "./media-proxy.server"
 
 describe("Drive media proxy", () => {
@@ -38,6 +37,7 @@ describe("Drive media proxy", () => {
     expect(response.status).toBe(206)
     expect(response.headers.get("Content-Range")).toBe("bytes 0-1023/4096")
     expect(response.headers.get("Accept-Ranges")).toBe("bytes")
+    expect(response.headers.get("Content-Security-Policy")).toBe("sandbox")
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff")
     expect((await response.arrayBuffer()).byteLength).toBe(1024)
   })
@@ -51,7 +51,7 @@ describe("Drive media proxy", () => {
   })
 
   it("caches stable thumbnail previews in the private browser cache", () => {
-    const response = createThumbnailProxyResponse(
+    const response = createMediaProxyResponse(
       new Response("image", {
         headers: {
           ETag: '"thumbnail-etag"',

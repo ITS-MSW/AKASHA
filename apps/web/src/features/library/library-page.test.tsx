@@ -5,8 +5,10 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react"
+import { toastQueue } from "@heroui/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { LibraryPage } from "./library-page"
@@ -44,8 +46,12 @@ beforeEach(() => {
   for (const action of Object.values(actionMocks)) action.mockReset()
 })
 
-afterEach(() => {
+afterEach(async () => {
   cleanup()
+  if (toastQueue.visibleToasts.length) {
+    toastQueue.clear()
+    await waitFor(() => expect(toastQueue.visibleToasts).toHaveLength(0))
+  }
   sessionStorage.clear()
   localStorage.clear()
   vi.restoreAllMocks()
@@ -103,8 +109,8 @@ describe("LibraryPage", () => {
       screen.getByRole("complementary", { name: "Temporary pool" })
     )
     fireEvent.click(pool.getByRole("button", { name: "Open First asset" }))
-    expect(screen.getByRole("dialog")).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Close" }))
+    const preview = screen.getByRole("dialog", { name: "First asset" })
+    fireEvent.click(within(preview).getByRole("button", { name: "Close" }))
     fireEvent.click(
       pool.getByRole("button", { name: "Remove from pool: First asset" })
     )
@@ -236,10 +242,8 @@ describe("LibraryPage", () => {
     expect(
       JSON.parse(localStorage.getItem("akasha:temporary-pool:root")!)
     ).toEqual(["one", "two"])
-    expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe(
-      "Second asset"
-    )
-    fireEvent.click(screen.getByRole("button", { name: "Close" }))
+    const preview = screen.getByRole("dialog", { name: "Second asset" })
+    fireEvent.click(within(preview).getByRole("button", { name: "Close" }))
     fireEvent.click(
       within(screen.getByRole("complementary")).getByRole("button", {
         name: "Open First asset",
@@ -639,10 +643,11 @@ describe("LibraryPage", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Open Video reference" })
     )
-    const video = document.querySelector("video")
+    const preview = screen.getByRole("dialog", { name: "Video reference" })
+    const video = preview.querySelector("video")
     expect(video?.getAttribute("preload")).toBe("metadata")
     expect(video?.getAttribute("src")).toBe("/api/media/video-file")
-    fireEvent.click(screen.getByRole("button", { name: "Close" }))
+    fireEvent.click(within(preview).getByRole("button", { name: "Close" }))
 
     fireEvent.click(screen.getByRole("button", { name: "Filter and sort" }))
     fireEvent.click(screen.getByText("Images"))

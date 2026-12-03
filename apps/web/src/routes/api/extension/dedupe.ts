@@ -2,11 +2,13 @@ import { createFileRoute } from "@tanstack/react-router"
 import { z } from "zod"
 
 import {
-  createExtensionApiHeaders,
-  resolveExtensionGoogleCredentials,
-  setExtensionCredentialHeader,
+  parseJsonBody,
+  readRequestBody,
+} from "@/server/http/request-body.server"
+import {
+  authenticateExtensionRequest,
+  extensionPreflight,
 } from "@/server/auth/extension-auth.server"
-import type { GoogleTokenCredentials } from "@/server/auth/google-oauth.server"
 import { backfillCaptureDedupeMetadata } from "@/server/drive/drive.server"
 
 const backfillRequestSchema = z.object({
@@ -16,33 +18,19 @@ const backfillRequestSchema = z.object({
 export const Route = createFileRoute("/api/extension/dedupe")({
   server: {
     handlers: {
-      OPTIONS: ({ request }) =>
-        new Response(null, {
-          headers: createExtensionApiHeaders(request),
-          status: 204,
-        }),
+      OPTIONS: extensionPreflight,
       POST: async ({ request }) => {
-        const headers = createExtensionApiHeaders(request)
-        let credentials: GoogleTokenCredentials
-
-        try {
-          credentials = await resolveExtensionGoogleCredentials(request)
-          setExtensionCredentialHeader(headers, credentials)
-        } catch (error) {
+        const auth = await authenticateExtensionRequest(request)
+        if (auth instanceof Response) return auth
+        const { credentials, headers } = auth
+        const bytes = await readRequestBody(request, 16 * 1024)
+        if (!bytes) {
           return Response.json(
-            {
-              error:
-                error instanceof Error
-                  ? error.message
-                  : "Akasha authorization is required.",
-            },
-            { headers, status: 401 }
+            { error: "Library scan request is too large." },
+            { headers, status: 413 }
           )
         }
-
-        const input = backfillRequestSchema.safeParse(
-          await request.json().catch(() => ({}))
-        )
+        const input = backfillRequestSchema.safeParse(parseJsonBody(bytes))
 
         if (!input.success) {
           return Response.json(
@@ -78,12 +66,7 @@ export const Route = createFileRoute("/api/extension/dedupe")({
           }
 
           return Response.json(
-            {
-              error:
-                error instanceof Error
-                  ? error.message
-                  : "Akasha could not scan the library.",
-            },
+            { error: "Akasha could not scan the library." },
             { headers, status: 502 }
           )
         }

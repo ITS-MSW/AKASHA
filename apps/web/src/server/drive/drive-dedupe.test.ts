@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { createHash } from "node:crypto"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { CONTENT_HASH_PROPERTY } from "./capture-dedupe.server"
 import {
@@ -9,8 +10,14 @@ import {
 
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
+  fetch: vi.fn(),
   list: vi.fn(),
   update: vi.fn(),
+}))
+
+vi.mock(import("undici"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  fetch: mocks.fetch,
 }))
 
 vi.mock("googleapis/build/src/apis/drive/index.js", () => ({
@@ -29,24 +36,19 @@ const draft = {
   title: "Reference",
 }
 
+const imageBytes = Buffer.from("image-bytes")
+
 describe("Drive capture duplicate detection", () => {
   beforeEach(() => {
     mocks.create.mockReset()
     mocks.list.mockReset()
     mocks.update.mockReset()
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        async () =>
-          new Response(Buffer.from("image-bytes"), {
-            headers: { "Content-Type": "image/jpeg" },
-          })
-      )
+    mocks.fetch.mockReset().mockImplementation(
+      async () =>
+        new Response(imageBytes, {
+          headers: { "Content-Type": "image/jpeg" },
+        })
     )
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
   })
 
   it("returns an existing source without downloading or uploading it", async () => {
@@ -64,7 +66,7 @@ describe("Drive capture duplicate detection", () => {
       file: { id: "existing" },
       outcome: "already_saved",
     })
-    expect(fetch).not.toHaveBeenCalled()
+    expect(mocks.fetch).not.toHaveBeenCalled()
     expect(mocks.create).not.toHaveBeenCalled()
   })
 
@@ -133,8 +135,8 @@ describe("Drive capture duplicate detection", () => {
     )
 
     expect(result.outcome).toBe("saved")
-    expect(result.file.appProperties?.[CONTENT_HASH_PROPERTY]).toMatch(
-      /^[a-f0-9]{64}$/
+    expect(result.file.appProperties?.[CONTENT_HASH_PROPERTY]).toBe(
+      createHash("sha256").update(imageBytes).digest("hex")
     )
   })
 
@@ -218,7 +220,7 @@ describe("Drive capture duplicate detection", () => {
       scannedCount: 1,
       updatedCount: 1,
     })
-    expect(fetch).not.toHaveBeenCalled()
+    expect(mocks.fetch).not.toHaveBeenCalled()
     expect(mocks.update).toHaveBeenCalledWith(
       expect.objectContaining({
         fileId: "existing",

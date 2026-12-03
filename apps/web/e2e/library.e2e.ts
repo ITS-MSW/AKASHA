@@ -9,12 +9,11 @@ test("presents the Google authentication entry point", async ({ page }) => {
       name: "Keep the ideas worth returning to.",
     })
   ).toBeVisible()
-  const googleAuthRequest = page.waitForRequest(
-    (request) => new URL(request.url()).pathname === "/api/auth/google"
+  await page.route("**/api/auth/google*", (route) =>
+    route.fulfill({ contentType: "text/plain", body: "OAuth handoff" })
   )
-  await page.getByRole("button", { name: "Continue with Google" }).click()
-  await googleAuthRequest
-  await expect(page.getByRole("img")).toHaveCount(0)
+  await page.getByRole("button", { name: "Get started" }).click()
+  await expect(page).toHaveURL(/\/api\/auth\/google\??$/)
 })
 
 test("keeps the primary action visible on compact screens", async ({
@@ -25,7 +24,7 @@ test("keeps the primary action visible on compact screens", async ({
   await page.goto("/")
 
   await expect(
-    page.getByRole("button", { name: "Continue with Google" })
+    page.getByRole("button", { name: "Get started" })
   ).toBeInViewport()
 })
 
@@ -36,6 +35,6 @@ test("offers recovery when Google connection fails", async ({ page }) => {
     "Akasha couldn’t connect your library"
   )
   await expect(
-    page.getByRole("button", { name: "Continue with Google" })
+    page.getByRole("button", { name: "Get started" })
   ).toBeVisible()
 })

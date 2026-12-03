@@ -2,6 +2,15 @@ import { QuestionIcon } from "@phosphor-icons/react"
 import { Button, Kbd, Typography } from "@heroui/react"
 import { HoverCard } from "@heroui-pro/react"
 
+const letterShortcuts = [
+  ["Switch theme", "D"],
+  ["Switch library view", "S"],
+  ["Switch media filter", "F"],
+  ["Upload media", "U"],
+  ["Add preview to pool", "P"],
+  ["Select multiple assets", "M"],
+] as const
+
 export function LibraryShortcuts() {
   return (
     <HoverCard closeDelay={120} openDelay={180}>
@@ -25,36 +34,13 @@ export function LibraryShortcuts() {
                 <Kbd.Content>K</Kbd.Content>
               </Kbd>
             </Shortcut>
-            <Shortcut label="Switch theme">
-              <Kbd>
-                <Kbd.Content>D</Kbd.Content>
-              </Kbd>
-            </Shortcut>
-            <Shortcut label="Switch library view">
-              <Kbd>
-                <Kbd.Content>S</Kbd.Content>
-              </Kbd>
-            </Shortcut>
-            <Shortcut label="Switch media filter">
-              <Kbd>
-                <Kbd.Content>F</Kbd.Content>
-              </Kbd>
-            </Shortcut>
-            <Shortcut label="Upload media">
-              <Kbd>
-                <Kbd.Content>U</Kbd.Content>
-              </Kbd>
-            </Shortcut>
-            <Shortcut label="Add preview to pool">
-              <Kbd>
-                <Kbd.Content>P</Kbd.Content>
-              </Kbd>
-            </Shortcut>
-            <Shortcut label="Select multiple assets">
-              <Kbd>
-                <Kbd.Content>M</Kbd.Content>
-              </Kbd>
-            </Shortcut>
+            {letterShortcuts.map(([label, key]) => (
+              <Shortcut key={key} label={label}>
+                <Kbd>
+                  <Kbd.Content>{key}</Kbd.Content>
+                </Kbd>
+              </Shortcut>
+            ))}
             <Shortcut label="Move through folders or media">
               <span className="flex items-center gap-1.5">
                 <Kbd>

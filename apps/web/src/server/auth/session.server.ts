@@ -14,6 +14,16 @@ export type StillroomSessionData = {
 
 // Keep the existing H3 cookie format when upgrading past Start's session API.
 const sessionEvents = new WeakMap<Request, H3Event>()
+const sessionName = "stillroom-session"
+
+export function mayHaveStillroomSession() {
+  const request = getRequest()
+  return (
+    sessionEvents.has(request) ||
+    request.headers.has("cookie") ||
+    request.headers.has(`x-${sessionName}-session`)
+  )
+}
 
 export async function useStillroomSession() {
   const request = getRequest()
@@ -21,7 +31,7 @@ export async function useStillroomSession() {
   sessionEvents.set(request, event)
   const session = await useSession<StillroomSessionData>(event, {
     maxAge: 90 * 24 * 60 * 60,
-    name: "stillroom-session",
+    name: sessionName,
     password: getSessionSecret(),
     cookie: {
       httpOnly: true,
