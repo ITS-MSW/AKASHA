@@ -153,6 +153,7 @@ describe("signed Drive thumbnail renditions", () => {
     })
     const response = await get(preview() + "&size=2560")
     expect(response.status).toBe(304)
+    expect(response.body).toBeNull()
     expect(cancel).toHaveBeenCalledOnce()
     expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
       "https://lh3.googleusercontent.com/d/fixture=s2560",

@@ -42,14 +42,6 @@ describe("Drive media proxy", () => {
     expect((await response.arrayBuffer()).byteLength).toBe(1024)
   })
 
-  it("preserves not-modified responses without a body", () => {
-    const response = createMediaProxyResponse(
-      new Response(null, { status: 304 })
-    )
-    expect(response.status).toBe(304)
-    expect(response.body).toBeNull()
-  })
-
   it("caches stable thumbnail previews in the private browser cache", () => {
     const response = createMediaProxyResponse(
       new Response("image", {
