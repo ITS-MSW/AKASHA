@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { loadDriveLibrary } from "./library.server"
+import type * as DriveModule from "./drive.server"
 
 const { list, profile } = vi.hoisted(() => ({
   list: vi.fn(),
   profile: vi.fn(),
 }))
 vi.mock("./drive.server", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./drive.server")>()),
+  ...(await importOriginal<typeof DriveModule>()),
   createDriveClient: () => ({ about: { get: profile }, files: { list } }),
 }))
 
