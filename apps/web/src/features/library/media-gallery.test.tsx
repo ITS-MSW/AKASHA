@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -135,45 +136,25 @@ describe("MediaGallery context menu", () => {
 })
 
 describe("MediaGallery image loading", () => {
-  it("prefetches sustained hover at low priority and keyboard focus immediately", () => {
+  it("keeps originals off the network while browsing and focusing cards", () => {
     vi.useFakeTimers()
-    const image = document.createElement("img")
-    const createImage = vi
-      .spyOn(window, "Image")
-      .mockImplementation(function () {
-        return image
+    const requests = vi.spyOn(window, "Image")
+    const items = Array.from({ length: 6 }, (_, index) =>
+      createItem("image", {
+        id: String(index),
+        title: `Photo ${index}`,
+        driveFileId: `photo-${index}`,
       })
-    renderGallery([createItem("image")])
-    const card = screen.getByRole("button", { name: "Open image reference" })
-
-    fireEvent.pointerEnter(card, { pointerType: "mouse" })
-    expect(createImage).not.toHaveBeenCalled()
-    vi.advanceTimersByTime(150)
-
-    expect(createImage).toHaveBeenCalledTimes(1)
-    expect(image.getAttribute("src")).toBe("/api/media/image-file")
-    expect(image.fetchPriority).toBe("low")
-
-    fireEvent.pointerLeave(card)
-    fireEvent.focus(card)
-    expect(createImage).toHaveBeenCalledTimes(2)
-  })
-
-  it("cancels original prefetch when hover ends or the gallery unmounts", () => {
-    vi.useFakeTimers()
-    const createImage = vi.spyOn(window, "Image")
-    renderGallery([createItem("image")])
-    const card = screen.getByRole("button", { name: "Open image reference" })
-
-    fireEvent.pointerEnter(card, { pointerType: "mouse" })
-    fireEvent.pointerLeave(card)
-    vi.advanceTimersByTime(150)
-    expect(createImage).not.toHaveBeenCalled()
-
-    fireEvent.pointerEnter(card, { pointerType: "mouse" })
-    cleanup()
-    vi.advanceTimersByTime(150)
-    expect(createImage).not.toHaveBeenCalled()
+    )
+    renderGallery(items)
+    for (const card of screen.getAllByRole("button", { name: /^Open Photo/ })) {
+      fireEvent.pointerEnter(card, { pointerType: "mouse" })
+      vi.advanceTimersByTime(500)
+      fireEvent.pointerLeave(card)
+      fireEvent.focus(card)
+    }
+    expect(requests).not.toHaveBeenCalled()
+    expect(document.querySelector('img[src^="/api/media/photo-"]')).toBeNull()
   })
 
   it("fills each masonry column through the context-menu trigger", () => {
@@ -212,31 +193,48 @@ describe("MediaGallery image loading", () => {
     expect(images[0]?.getAttribute("height")).toBe("800")
   })
 
-  it("loads the original only after opening an image", () => {
-    renderGallery([createItem("image")])
-
-    expect(screen.getByRole("img").getAttribute("src")).toContain(
-      "image-preview?preview="
-    )
-    expect(
-      document.querySelector('img[src="/api/media/image-file"]')
-    ).toBeNull()
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Open image reference" })
-    )
-
-    const dialog = screen.getByRole("dialog")
-    const original = within(dialog).getByRole("img", {
-      name: "image reference",
-    })
-    expect(original.getAttribute("src")).toBe("/api/media/image-file")
-    expect(
-      dialog.querySelector(
-        'img[src="/api/media/image-preview?preview=signed-token"]'
+  it.each(["cached", "stalled"])(
+    "opens the selected original alongside a %s thumbnail and promotes it after decode",
+    async (thumbnailState) => {
+      renderGallery([createItem("image")])
+      fireEvent.click(
+        screen.getByRole("button", { name: "Open image reference" })
       )
-    ).toBeTruthy()
-  })
+
+      const dialog = screen.getByRole("dialog")
+      const preview = within(dialog).getByRole("img", {
+        name: "image reference",
+      })
+      expect(preview.getAttribute("src")).toBe(
+        "/api/media/image-preview?preview=signed-token"
+      )
+      expect(preview.getAttribute("fetchpriority")).toBe("high")
+      const originals = dialog.querySelectorAll(
+        'img[src="/api/media/image-file"]'
+      )
+      expect(originals).toHaveLength(1)
+      if (thumbnailState === "cached") fireEvent.load(preview)
+      const original = originals[0]
+      expect(original.getAttribute("fetchpriority")).toBe("auto")
+      expect(within(dialog).getByRole("img", { name: "image reference" })).toBe(
+        preview
+      )
+      let finishDecoding!: () => void
+      Object.defineProperty(original, "decode", {
+        value: () =>
+          new Promise<void>((resolve) => {
+            finishDecoding = resolve
+          }),
+      })
+      fireEvent.load(original)
+      expect(preview.isConnected).toBe(true)
+      await act(async () => finishDecoding())
+      expect(within(dialog).getByRole("img", { name: "image reference" })).toBe(
+        original
+      )
+      expect(preview.isConnected).toBe(false)
+    }
+  )
 
   it("sizes the lightbox preview from the original image geometry", () => {
     renderGallery([
@@ -258,38 +256,86 @@ describe("MediaGallery image loading", () => {
     expect(preview?.getAttribute("height")).toBe("1200")
   })
 
-  it("keeps a clean fallback when a preview fails", () => {
-    renderGallery([createItem("image")])
-
-    fireEvent.error(screen.getByRole("img"))
-
+  it("opens the original directly after a failed card thumbnail and reserves its geometry", () => {
+    renderGallery([createItem("image", { width: 600, height: 800 })])
+    const thumbnail = screen.getByRole("img")
+    const frame = thumbnail.parentElement!
+    fireEvent.error(thumbnail)
+    expect(frame.style.aspectRatio).toBe("600 / 800")
     expect(screen.queryByRole("img")).toBeNull()
-    expect(
+    fireEvent.click(
       screen.getByRole("button", { name: "Open image reference" })
+    )
+    const dialog = screen.getByRole("dialog")
+    const original = within(dialog).getByRole("img", {
+      name: "image reference",
+    })
+    expect(original.getAttribute("src")).toBe("/api/media/image-file")
+    expect(dialog.querySelectorAll("img")).toHaveLength(1)
+    fireEvent.error(original)
+    expect(
+      within(dialog).getByRole("img", {
+        name: "Preview unavailable: image reference",
+      })
     ).toBeTruthy()
   })
 
-  it("does not hide the original while it loads", () => {
+  it("can inspect the original immediately and keeps the named preview if the original fails", () => {
+    renderGallery([createItem("image")])
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open image reference" })
+    )
+    const dialog = screen.getByRole("dialog")
+    const preview = within(dialog).getByRole("img", { name: "image reference" })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Zoom in" }))
+    const original = dialog.querySelector('img[src="/api/media/image-file"]')!
+    expect(original.getAttribute("fetchpriority")).toBe("high")
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reset zoom" }))
+    expect(original.isConnected).toBe(true)
+    fireEvent.error(original)
+    expect(within(dialog).getByRole("img", { name: "image reference" })).toBe(
+      preview
+    )
+    expect(original.isConnected).toBe(false)
+  })
+
+  it("starts over on navigation and falls back when the lightbox thumbnail fails", () => {
     renderGallery([
-      createItem("image", { id: "first", title: "First" }),
+      createItem("image"),
       createItem("image", {
-        driveFileId: "second-file",
-        id: "second",
-        title: "Second",
+        id: "next",
+        title: "Next",
+        driveFileId: "next/file",
       }),
     ])
-
-    fireEvent.click(screen.getByRole("button", { name: "Open First" }))
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open image reference" })
+    )
     const dialog = screen.getByRole("dialog")
-    expect(
-      within(dialog).getByRole("img", { name: "First" }).className
-    ).not.toContain("opacity-0")
-
+    const old = within(dialog).getByRole("img")
     fireEvent.keyDown(window, { key: "ArrowRight" })
-    const secondOriginal = within(dialog).getByRole("img", { name: "Second" })
-
-    expect(secondOriginal.className).not.toContain("opacity-0")
+    expect(old.isConnected).toBe(false)
+    expect(dialog.querySelector('img[src="/api/media/image-file"]')).toBeNull()
+    fireEvent.error(within(dialog).getByRole("img", { name: "Next" }))
+    expect(
+      within(dialog).getByRole("img", { name: "Next" }).getAttribute("src")
+    ).toBe("/api/media/next%2Ffile")
   })
+
+  it.each([undefined, "/api/media/image-file"])(
+    "requests a single original when there is no distinct thumbnail (%s)",
+    (thumbnailUrl) => {
+      renderGallery([createItem("image", { thumbnailUrl })])
+      fireEvent.click(
+        screen.getByRole("button", { name: "Open image reference" })
+      )
+      const dialog = screen.getByRole("dialog")
+      expect(dialog.querySelectorAll("img")).toHaveLength(1)
+      const image = within(dialog).getByRole("img", { name: "image reference" })
+      expect(image.getAttribute("src")).toBe("/api/media/image-file")
+      expect(image.getAttribute("fetchpriority")).toBe("high")
+    }
+  )
 
   it("keeps pointer-centered inspection across navigation without pointer re-entry", () => {
     renderGallery([

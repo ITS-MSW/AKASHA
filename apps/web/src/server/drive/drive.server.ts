@@ -33,7 +33,7 @@ const FOLDER_MIME_TYPE = "application/vnd.google-apps.folder"
 const ROOT_PROPERTY_KEY = "stillroomRole"
 const ROOT_PROPERTY_VALUE = "root"
 const FILE_FIELDS =
-  "nextPageToken,files(id,name,mimeType,size,parents,description,thumbnailLink,webContentLink,webViewLink,appProperties,imageMediaMetadata,videoMediaMetadata,createdTime)"
+  "nextPageToken,files(id,name,mimeType,size,parents,description,thumbnailLink,webViewLink,appProperties,imageMediaMetadata(width,height),videoMediaMetadata(width,height,durationMillis),createdTime)"
 const IMAGE_MIME_TYPES = new Set<string>(libraryUploadMimeTypes)
 const VIDEO_MIME_TYPES = new Set(["video/mp4", "video/webm"])
 const MAXIMUM_IMAGE_BYTES = maximumLibraryUploadBytes

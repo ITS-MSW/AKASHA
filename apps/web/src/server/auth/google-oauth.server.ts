@@ -4,6 +4,10 @@ import { getServerEnv } from "../env.server"
 
 const DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
 const ACCESS_TOKEN_EXPIRY_BUFFER_MS = 60_000
+const pendingRefreshes = new Map<
+  string,
+  ReturnType<typeof refreshGoogleAccessToken>
+>()
 
 export type GoogleTokenCredentials = {
   accessToken?: string
@@ -55,6 +59,17 @@ export async function getGoogleAccessToken({
     return { accessToken, accessTokenExpiresAt }
   }
 
+  const pending = pendingRefreshes.get(refreshToken)
+  if (pending) return pending
+
+  const refresh = refreshGoogleAccessToken(refreshToken).finally(() => {
+    pendingRefreshes.delete(refreshToken)
+  })
+  pendingRefreshes.set(refreshToken, refresh)
+  return refresh
+}
+
+async function refreshGoogleAccessToken(refreshToken: string) {
   const oauthClient = createGoogleOAuthClient()
   oauthClient.setCredentials({ refresh_token: refreshToken })
   const refreshedToken = await oauthClient.getAccessToken()

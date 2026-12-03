@@ -14,7 +14,7 @@ export type DriveLibrarySnapshot = {
   folders: LibraryFolder[]
   items: LibraryItem[]
   rootFolderId: string
-  user?: DriveLibraryUser
+  user?: DriveLibraryUser | Promise<DriveLibraryUser | undefined>
 }
 
 export type DriveLibraryUser = {
@@ -27,10 +27,9 @@ export async function loadDriveLibrary(
   credentials: GoogleTokenCredentials
 ): Promise<DriveLibrarySnapshot> {
   const drive = createDriveClient(credentials)
-  const [{ files, root }, user] = await Promise.all([
-    listStillroomLibrary(drive),
-    loadDriveUser(drive),
-  ])
+  // The avatar can stream separately while the gallery starts loading its images.
+  const user = loadDriveUser(drive).catch(() => undefined)
+  const { files, root } = await listStillroomLibrary(drive)
 
   if (!root.id) {
     throw new Error("Akasha could not initialize the library root.")
@@ -42,7 +41,7 @@ export async function loadDriveLibrary(
 export function buildDriveLibrarySnapshot(
   rootFolderId: string,
   files: drive_v3.Schema$File[],
-  user?: DriveLibraryUser
+  user?: DriveLibrarySnapshot["user"]
 ): DriveLibrarySnapshot {
   const filesByParent = new Map<string, drive_v3.Schema$File[]>()
   const filesById = new Map<string, drive_v3.Schema$File>()
